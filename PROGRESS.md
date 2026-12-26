@@ -1,5 +1,9 @@
 # Состояние ClickPilot 2.0
 
+## F08 и F12 · частично
+
+Сохранены [1471 наблюдение с подменой ввода](docs/benchmarks/README.md). Тест возврата к исходному файлу прошёл на плоском и многопрофильном примерах. Локально 53 теста с Qt, 31 без GUI, Ruff и mypy на шести файлах типизированной области. Проверки настоящего EXE и полной методики Windows остаются открыты. Phase 1 не начата.
+
 ## F11 · проверки Foundation
 
 [PR 4](https://github.com/KontataGood/clickpilot/pull/4) прошёл [Windows CI 11](https://github.com/KontataGood/clickpilot/actions/runs/51978871236), 48 тестов и сборка. Добавлены [проверки F11](docs/foundation.md), локально 29 тестов в чистой Linux-среде, Ruff и строгий mypy. Проверка упакованных файлов не подтверждает запуск EXE.
