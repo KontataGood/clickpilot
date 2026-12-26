@@ -2,6 +2,8 @@
 
 F01 пройдена. Пользователь согласовал [архитектуру](ARCHITECTURE.md) и [ТЗ](REQUIREMENTS.md). Начата Foundation. Статусы задач см. в [PROGRESS](PROGRESS.md).
 
+[Решение F13 и свидетельства по F08/F12](docs/readiness.md). Перед переходом проверить незакрытые условия.
+
 Локально завершены F04–F07 и проектирование F09–F10. [Методика и ограничения](docs/foundation.md). Ход проверки F02, F03, F08, F11 и F12 отражён в [PROGRESS](PROGRESS.md).
 
 ## Phase 0 · Foundation
