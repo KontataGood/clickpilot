@@ -29,6 +29,29 @@ jobs:
       - run: python -m pip install pytest==9.2.0 ruff==0.17.8 mypy==1.19.1
       - run: bash tools/check-foundation.sh
 
+  timer-control:
+    name: Paired Qt timer control
+    if: github.head_ref == 'foundation/readiness' && github.event.action == 'opened'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install PySide6-Essentials==6.12.1
+      - run: python tools/compare_timer_modes.py timer-control.csv
+        env:
+          PYTHONPATH: src
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foundation-timer-control
+          path: timer-control.csv
+          retention-days: 30
+          if-no-files-found: error
+
   test:
     name: Run tests
     runs-on: windows-latest
