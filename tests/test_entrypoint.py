@@ -9,7 +9,7 @@ import pytest
 
 
 @pytest.mark.parametrize("external", [False, True], ids=["project", "other-cwd"])
-def test_source_launcher_without_pythonpath(tmp_path, external):
+def test_source_launcher_without_pythonpath(tmp_path: Path, external: bool) -> None:
     project = tmp_path / "ClickPilot source"
     package = project / "src" / "clickpilot"
     package.mkdir(parents=True)
@@ -32,7 +32,7 @@ def test_source_launcher_without_pythonpath(tmp_path, external):
     assert result.stdout.splitlines() == ["isolated entry"]
 
 
-def test_frozen_launcher_leaves_import_path_alone(monkeypatch):
+def test_frozen_launcher_leaves_import_path_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     import runpy
     from types import SimpleNamespace
     from unittest.mock import Mock
