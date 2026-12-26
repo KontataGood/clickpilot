@@ -1,5 +1,11 @@
 # Состояние ClickPilot 2.0
 
+## Foundation
+
+F01 утверждена. Оба ADR приняты. Документы опубликованы в [PR 2](https://github.com/KontataGood/clickpilot/pull/2), база Foundation — e8205dd886dc14bafeeacaa317c27c134fc8d405. [Windows CI 9](https://github.com/KontataGood/clickpilot/actions/runs/51976716685) успешно выполнил Run tests и Build Windows application на этапе документации. Слияние и релиз не разрешены.
+
+## История до публикации
+
 **Контрольная точка F01.** Аудит F00 завершён для [указанных SHA](docs/audit.md). Изменены только документы. Тесты Linux — 28 с подменой PyAutoGUI и 86 у Gideon. Штатный запуск обоих приложений не подтверждён. Windows CI для этой локальной ветки не выполнялся на момент подготовки.
 
 На согласовании — [границы ядра и миграция](ARCHITECTURE.md), [стек и сроки зависимостей](docs/adr/001-runtime.md), [полномочия Gideon](docs/adr/002-gideon.md), [критерии ТЗ](REQUIREMENTS.md) и [план с порогами](ROADMAP.md). После решения записать статус ADR и перейти к F02, F04, F05 и F09 согласно зависимостям.
