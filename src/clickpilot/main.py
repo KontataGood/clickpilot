@@ -7,7 +7,7 @@ from pynput import keyboard
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtCore import Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (
     QApplication,
@@ -59,7 +59,7 @@ class MainWindow(QMainWindow):
     hotkey_captured = Signal(str, str)
 
 
-    def __init__(self) -> None:
+    def __init__(self, *, smoke_test: bool = False) -> None:
         super().__init__()
 
         self.setWindowTitle("ClickPilot")
@@ -92,11 +92,16 @@ class MainWindow(QMainWindow):
         for entry in self.activity_logger.read_recent():
             self.log_view.appendPlainText(entry)
 
-        self.keyboard_listener = keyboard.Listener(
-            on_press=self.on_global_key_press,
-            on_release=self.on_global_key_release,
-        )
-        self.keyboard_listener.start()
+        self.keyboard_listener = None
+        if smoke_test:
+            self.setEnabled(False)
+            self.tray_icon.hide()
+        else:
+            self.keyboard_listener = keyboard.Listener(
+                on_press=self.on_global_key_press,
+                on_release=self.on_global_key_release,
+            )
+            self.keyboard_listener.start()
 
         self.log_event("Приложение запущено")
         self.log_event("Настройки загружены")
@@ -901,6 +906,8 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def start_clicking(self) -> None:
+        if self.keyboard_listener is None:
+            return
         self.save_settings()
         was_running = self.clicker.is_running
         self.clicker.start()
@@ -966,7 +973,8 @@ class MainWindow(QMainWindow):
             return
 
         self.clicker.stop()
-        self.keyboard_listener.stop()
+        if self.keyboard_listener is not None:
+            self.keyboard_listener.stop()
         self.tray_icon.hide()
         self.log_event("Приложение закрывается")
         event.accept()
@@ -1064,7 +1072,8 @@ class MainWindow(QMainWindow):
         self._allow_exit = True
         self.tray_icon.hide()
         self.clicker.stop()
-        self.keyboard_listener.stop()
+        if self.keyboard_listener is not None:
+            self.keyboard_listener.stop()
         QApplication.instance().quit()
 
     @Slot(QSystemTrayIcon.ActivationReason)
@@ -1086,8 +1095,19 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
 
-    window = MainWindow()
+    smoke_test = "--smoke-test" in sys.argv
+    window = MainWindow(smoke_test=smoke_test)
     window.show()
+
+    if smoke_test:
+        def finish_probe() -> None:
+            if not window.isVisible() or window.clicker.is_running or window.click_count:
+                app.exit(1)
+                return
+            window.log_event("SMOKE_READY")
+            window.quit_application()
+
+        QTimer.singleShot(250, finish_probe)
 
     sys.exit(app.exec())
 

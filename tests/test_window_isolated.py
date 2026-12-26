@@ -137,3 +137,29 @@ def test_log_rotation_export_and_clear(window, tmp_path):
     assert target.read_bytes() == activity_log.LOG_FILE.read_bytes()
     log.clear_log()
     assert not log.read_recent() and archive.exists()
+
+
+def test_smoke_mode_exits_without_listener_or_input(window, desktop, monkeypatch):
+    import sys
+
+    # Use the same isolated paths, but construct a fresh window through main().
+    window.keyboard_listener.stop()
+    listener = Mock(side_effect=AssertionError("unexpected global listener"))
+    monkeypatch.setattr(main.keyboard, "Listener", listener)
+    monkeypatch.setattr(sys, "argv", ["ClickPilot", "--smoke-test"])
+    monkeypatch.setattr(main, "QApplication", Mock(return_value=QApplication.instance()))
+    # Route quit_application through the existing offscreen QApplication.
+    main.QApplication.instance.return_value = QApplication.instance()
+    watchdog = main.QTimer()
+    watchdog.setSingleShot(True)
+    watchdog.timeout.connect(lambda: QApplication.instance().exit(2))
+    watchdog.start(5000)
+    try:
+        with pytest.raises(SystemExit) as result:
+            main.main()
+    finally:
+        watchdog.stop()
+    assert result.value.code == 0
+    listener.assert_not_called()
+    assert not desktop.mouse.mock_calls
+    assert "SMOKE_READY" in activity_log.LOG_FILE.read_text(encoding="utf-8")

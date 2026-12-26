@@ -96,6 +96,24 @@ jobs:
             }
           }
 
+      - name: Probe packaged GUI with isolated settings and no listener
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+          New-Item -ItemType Directory -Path $env:USERPROFILE | Out-Null
+          $exe = (Resolve-Path "dist/ClickPilot/ClickPilot.exe").Path
+          $process = Start-Process -FilePath $exe -ArgumentList "--smoke-test" -WorkingDirectory $env:RUNNER_TEMP -PassThru
+          if (-not $process.WaitForExit(30000)) {
+            $process.Kill($true)
+            throw "GUI did not quit within 30 seconds"
+          }
+          if ($process.ExitCode -ne 0) { throw "GUI exit code $($process.ExitCode)" }
+          $log = Join-Path $env:USERPROFILE "AppData/Local/ClickPilot/activity.log"
+          if (-not (Select-String -LiteralPath $log -Pattern "SMOKE_READY" -Quiet)) {
+            throw "GUI readiness was not confirmed"
+          }
+
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
