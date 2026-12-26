@@ -1,0 +1,17 @@
+[
+  {"id":"ok","command":"start","input":{"approved":true},"expected":"running","effects":1},
+  {"id":"declined","command":"start","input":{"approved":false},"expected":"rejected","effects":0},
+  {"id":"stale","command":"start","input":{"revision":5},"expected":"conflict","effects":0},
+  {"id":"duplicate","command":"start","input":{"repeat":2},"expected":"same_run","effects":1},
+  {"id":"changed-body","command":"start","input":{"reuse_id_with_changed_target":true},"expected":"conflict","effects":0},
+  {"id":"stop","command":"cancel","input":{"state":"running","repeat":2},"expected":"cancelled","effects":0},
+  {"id":"emergency","command":"emergency_stop","input":{"state":"running","held":["left"]},"expected":"locked","effects":0,"release":["left"]},
+  {"id":"crash","command":"recover","input":{"previous":"running"},"expected":"idle","effects":0},
+  {"id":"foreign","command":"status","input":{"owner":"other"},"expected":"denied","effects":0},
+  {"id":"disconnect","command":"disconnect","input":{"state":"running"},"expected":"cancelled","effects":0},
+  {"id":"nested","command":"validate","input":{"step":{"action":"mouse.click","args":{"target":"point1","extra":true}}},"expected":"invalid","effects":0},
+  {"id":"budget","command":"validate","input":{"repeat_counts":[101,100]},"expected":"limit_exceeded","effects":0},
+  {"id":"capture","command":"capture","input":{"protected":true},"expected":"denied","effects":0},
+  {"id":"extension","command":"register","input":{"isolated":false},"expected":"denied","effects":0},
+  {"id":"focus","command":"dispatch","input":{"foreground":"other"},"expected":"failed","effects":0}
+]
