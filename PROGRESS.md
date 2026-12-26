@@ -1,5 +1,9 @@
 # Состояние ClickPilot 2.0
 
+## F11 · проверки Foundation
+
+[PR 4](https://github.com/KontataGood/clickpilot/pull/4) прошёл [Windows CI 11](https://github.com/KontataGood/clickpilot/actions/runs/51978871236), 48 тестов и сборка. Добавлены [проверки F11](docs/foundation.md), локально 29 тестов в чистой Linux-среде, Ruff и строгий mypy. Проверка упакованных файлов не подтверждает запуск EXE.
+
 ## Foundation
 
 F01 утверждена. Оба ADR приняты. Документы опубликованы в [PR 2](https://github.com/KontataGood/clickpilot/pull/2), база Foundation — e8205dd886dc14bafeeacaa317c27c134fc8d405. [Windows CI 9](https://github.com/KontataGood/clickpilot/actions/runs/51976716685) успешно выполнил Run tests и Build Windows application на этапе документации. Слияние и релиз не разрешены.
