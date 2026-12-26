@@ -77,7 +77,7 @@ def load_config() -> dict[str, Any]:
             valid_profiles = deepcopy(DEFAULT_PROFILES)
 
         active_profile = saved.get("active_profile", DEFAULT_PROFILE_NAME)
-        if active_profile not in valid_profiles:
+        if not isinstance(active_profile, str) or active_profile not in valid_profiles:
             active_profile = next(iter(valid_profiles))
 
         # При миграции старого файла переносим настройки в профиль.
@@ -87,7 +87,7 @@ def load_config() -> dict[str, Any]:
 
         active_settings = valid_profiles[active_profile]
         config.update(active_settings)
-        config["autostart"] = bool(saved.get("autostart", False))
+        config["autostart"] = saved.get("autostart") is True
         config["profiles"] = valid_profiles
         config["active_profile"] = active_profile
 
