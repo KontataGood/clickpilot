@@ -480,16 +480,12 @@ class MainWindow(QMainWindow):
     ) -> None:
         self._capturing_hotkey = None
 
-        other_setting = (
-            "toggle_hotkey"
-            if setting_name == "point_hotkey"
-            else "point_hotkey"
-        )
+        if setting_name == "point_hotkey":
+            other_key = self.config.get("toggle_hotkey", "F6")
+        else:
+            other_key = self.config.get("point_hotkey", "F5")
 
-        point_hotkey = self.config.get("point_hotkey", "F5")
-        toggle_hotkey = self.config.get("toggle_hotkey", "F6")
-
-        if hotkeys_conflict(point_hotkey, toggle_hotkey):
+        if hotkeys_conflict(key_name, other_key):
             QMessageBox.warning(
                 self,
                 "Конфликт горячих клавиш",

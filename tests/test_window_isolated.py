@@ -75,11 +75,28 @@ def test_selection_profile_tray_and_exit(window, desktop):
     assert not listener.active and not window.clicker.is_running
 
 
-def test_existing_conflict_check_uses_old_pair(window):
-    # Known defect: the proposed key is not validated before saving.
-    window.on_hotkey_captured("point_hotkey", "F6")
+@pytest.mark.parametrize(
+    "setting,key", [("point_hotkey", "F6"), ("toggle_hotkey", "F5")]
+)
+def test_reject_conflicting_assignment_before_saving(window, setting, key):
+    original = config.CONFIG_FILE.read_bytes()
+    window.begin_hotkey_capture(setting)
+    window.on_hotkey_captured(setting, key)
+    main.QMessageBox.warning.assert_called_once()
+    assert window._capturing_hotkey is None
+    assert window.config["point_hotkey"] == window.point_hotkey_button.text() == "F5"
+    assert window.config["toggle_hotkey"] == window.toggle_hotkey_button.text() == "F6"
+    assert config.CONFIG_FILE.read_bytes() == original
+
+
+def test_repair_existing_conflict(window):
+    window.config["point_hotkey"] = "F6"
+    window.save_settings()
+    assert config.load_config()["point_hotkey"] == "F6"
+    window.on_hotkey_captured("point_hotkey", "F5")
     saved = config.load_config()
-    assert saved["point_hotkey"] == saved["toggle_hotkey"] == "F6"
+    assert saved["point_hotkey"] == "F5"
+    assert saved["toggle_hotkey"] == "F6"
     main.QMessageBox.warning.assert_not_called()
 
 
