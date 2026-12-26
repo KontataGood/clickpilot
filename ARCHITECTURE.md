@@ -1,4 +1,4 @@
-# ClickPilot 2.0 · предложение к согласованию
+# ClickPilot 2.0 · согласованная архитектура
 
 [Исходная система](docs/audit.md) · [ТЗ](REQUIREMENTS.md) · [Обоснование стека](docs/adr/001-runtime.md) · [Контракт Gideon](docs/adr/002-gideon.md)
 
