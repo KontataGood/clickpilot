@@ -114,6 +114,33 @@ jobs:
             throw "GUI readiness was not confirmed"
           }
 
+      - name: Checkout pinned smoke-capable reference
+        if: github.head_ref == 'foundation/rollback-gate'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 76fde5f7e3715f174b3177f1a4899097de3ed7c9
+          path: previous
+
+      - name: Build previous executable on the same runner
+        if: github.head_ref == 'foundation/rollback-gate'
+        working-directory: previous
+        run: python -m PyInstaller --noconfirm --clean clickpilot.spec
+
+      - name: Verify startup and rollback with disposable settings
+        if: github.head_ref == 'foundation/rollback-gate'
+        timeout-minutes: 10
+        run: python tools/probe_rollback.py
+
+      - name: Retain synthetic rollback results
+        if: always() && github.head_ref == 'foundation/rollback-gate'
+        uses: actions/upload-artifact@v4
+        with:
+          name: foundation-rollback
+          path: rollback-reports/
+          retention-days: 30
+          if-no-files-found: error
+
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:

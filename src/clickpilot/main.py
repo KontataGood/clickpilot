@@ -1101,7 +1101,14 @@ def main() -> None:
 
     if smoke_test:
         def finish_probe() -> None:
-            if not window.isVisible() or window.clicker.is_running or window.click_count:
+            if (
+                not window.isVisible()
+                or window.clicker.is_running
+                or window.click_count
+                or window.windowIcon().pixmap(16, 16).isNull()
+                or window.tray_icon.icon().pixmap(16, 16).isNull()
+                or window.quit_action not in window.tray_icon.contextMenu().actions()
+            ):
                 app.exit(1)
                 return
             window.log_event("SMOKE_READY")

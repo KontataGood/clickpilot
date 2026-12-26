@@ -32,7 +32,12 @@ def window(app, desktop, tmp_path, monkeypatch):
             Formatter=logging.Formatter,
         ),
     )
-    monkeypatch.setattr(main, "QSystemTrayIcon", Mock())
+    tray = Mock()
+    tray.setIcon.side_effect = lambda icon: setattr(tray.icon, "return_value", icon)
+    tray.setContextMenu.side_effect = lambda menu: setattr(
+        tray.contextMenu, "return_value", menu
+    )
+    monkeypatch.setattr(main, "QSystemTrayIcon", Mock(return_value=tray))
     monkeypatch.setattr(main, "QMessageBox", Mock())
     config.save_config(config.save_profile(config.load_config(), "second"))
     try:
@@ -147,7 +152,9 @@ def test_smoke_mode_exits_without_listener_or_input(window, desktop, monkeypatch
     listener = Mock(side_effect=AssertionError("unexpected global listener"))
     monkeypatch.setattr(main.keyboard, "Listener", listener)
     monkeypatch.setattr(sys, "argv", ["ClickPilot", "--smoke-test"])
-    monkeypatch.setattr(main, "QApplication", Mock(return_value=QApplication.instance()))
+    monkeypatch.setattr(
+        main, "QApplication", Mock(return_value=QApplication.instance())
+    )
     # Route quit_application through the existing offscreen QApplication.
     main.QApplication.instance.return_value = QApplication.instance()
     watchdog = main.QTimer()
