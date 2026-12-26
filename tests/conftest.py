@@ -1,4 +1,5 @@
 """Install inert modules before collection, including imports in legacy tests."""
+
 import os
 import sys
 from enum import Enum
@@ -20,15 +21,19 @@ for name in ("position", "click", "doubleClick"):
 keyboard = SimpleNamespace(
     Listener=blocked,
     KeyCode=type("KeyCode", (), {}),
-    Key=Enum("Key", "space tab enter esc backspace delete insert home end "
-             "page_up page_down up down left right f5 f6"),
+    Key=Enum(
+        "Key",
+        "space tab enter esc backspace delete insert home end "
+        "page_up page_down up down left right f5 f6",
+    ),
 )
-setattr(keys, "keyboard", keyboard)
+keys.keyboard = keyboard
 sys.modules.update(pyautogui=mouse, pynput=keys)
 
 
 class ManualTimer:
     """One simulated deadline per tick. Never schedule work on Qt."""
+
     def __init__(self, parent):
         self.timeout = SimpleNamespace(connect=self.connect)
         self.now = 0

@@ -21,8 +21,11 @@ def test_ticks_and_duplicate_commands(desktop, kind):
     engine.stop()
     engine._timer.advance(50)
     engine._click()  # Late queued delivery.
-    expected = (call.doubleClick(x=-12, y=31) if kind == "double"
-                else call.click(x=-12, y=31, button=kind))
+    expected = (
+        call.doubleClick(x=-12, y=31)
+        if kind == "double"
+        else call.click(x=-12, y=31, button=kind)
+    )
     assert desktop.mouse.mock_calls == [expected, expected]
     assert events == [True, "tick", "tick", False]
 
