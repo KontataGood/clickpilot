@@ -8,12 +8,27 @@
   pull_request:
     branches:
       - main
+      - "foundation/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  pure:
+    name: Linux pure tests and static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pytest==9.2.0 ruff==0.17.8 mypy==1.19.1
+      - run: bash tools/check-foundation.sh
+
   test:
     name: Run tests
     runs-on: windows-latest
@@ -21,16 +36,22 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            docs/windows-ci-9.txt
 
       - name: Install dependencies
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install -r requirements-dev.txt -c docs/windows-ci-9.txt
+      - run: python -m pip check
 
       - name: Run tests
         env:
@@ -45,19 +66,35 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            docs/windows-ci-9.txt
 
       - name: Install dependencies
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install -r requirements-dev.txt -c docs/windows-ci-9.txt
+      - run: python -m pip check
 
       - name: Build application
         run: python -m PyInstaller --noconfirm --clean clickpilot.spec
+
+      - name: Check packaged files
+        shell: pwsh
+        run: |
+          $root = "dist/ClickPilot"
+          foreach ($file in "ClickPilot.exe", "_internal/assets/clickpilot.ico") {
+            if ((Get-Item "$root/$file" -ErrorAction Stop).Length -le 0) {
+              throw "Empty file $file"
+            }
+          }
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
