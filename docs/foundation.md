@@ -50,3 +50,20 @@
 | Диспетчер ввода | focus, emergency, stop, crash | При смене окна нет отправки. Повторный stop безопасен. После аварии освободить только своё, после сбоя исключить возобновление |
 
 Векторы описывают ожидания. До Phase 1 нет реализации арбитра, а до Phase 7 нет IPC. Проверка согласованности примеров не доказывает безопасность будущих адаптеров.
+
+## F02 · частичный результат
+
+[Run tests](https://github.com/KontataGood/clickpilot/actions/runs/51976716685/job/160703656616) — 28 passed in 0.83s. [Build Windows application](https://github.com/KontataGood/clickpilot/actions/runs/51976716685/job/160704102613) — success. В обоих заданиях Windows Server 2025 установлены одинаковые [26 пакетов](windows-ci-9.txt). Это снимок вывода pip для базы PR 2. Он не учитывает заранее установленные пакеты. Новые тесты в этот прогон не входили.
+
+Повторить в новом venv Windows Python 3.12.10 x64 и сохранить полный freeze вне репозитория:
+
+```powershell
+python -m pip install -r requirements-dev.txt -c docs/windows-ci-9.txt
+python -m pip check
+python -m pip freeze --all
+$env:PYTHONPATH="src"
+python -m pytest -v
+python -m PyInstaller --noconfirm --clean clickpilot.spec
+```
+
+Тестовый процесс принудительно использует Qt offscreen и подмены ввода. Успех pytest не проверяет загрузку настоящих PyAutoGUI и pynput или наличие плагинов в dist. Сборка EXE сама по себе не проверяет запуск. В текущем workflow PR в ветку docs не запускает CI автоматически. Для проверки отдельной ветки доступен workflow_dispatch после её публикации. Для F02 дополнительно нужны паспорт стенда и повтор установки по снимку. F03 и F12 проверять только на изолированном Windows-стенде.

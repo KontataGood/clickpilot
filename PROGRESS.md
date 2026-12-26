@@ -4,6 +4,12 @@
 
 F01 утверждена. Оба ADR приняты. Документы опубликованы в [PR 2](https://github.com/KontataGood/clickpilot/pull/2), база Foundation — e8205dd886dc14bafeeacaa317c27c134fc8d405. [Windows CI 9](https://github.com/KontataGood/clickpilot/actions/runs/51976716685) успешно выполнил Run tests и Build Windows application на этапе документации. Слияние и релиз не разрешены.
 
+### Итерация Foundation
+
+- F04, F05, F06 и F07 выполнены локально на подменах. F09 и F10 оформлены как [контракты и векторы](docs/foundation.md), без реализации ядра. Обнаружены конфликт F6/F6, потеря версии при чтении и некорректное приведение autostart.
+- Linux CPython 3.12.16, pytest 9.2.0, PySide6-Essentials 6.12.1. Команда `env -u DISPLAY -u WAYLAND_DISPLAY PYTHONPATH=src python -m pytest -q -p no:cacheprovider` дала 45 passed. Ruff 0.17.8 check и format --check прошли для четырёх новых Python-файлов. Реальный ввод не использовался.
+- F02 частично выполнена по логам CI. Следующий шаг — повторить Windows-проверку новой ветки с зафиксированными версиями. F03, F08, F11, F12 и F13 остаются открыты. Тесты Linux не измеряют тайминги ОС. В workflow и runtime изменений нет.
+
 ## История до публикации
 
 **Контрольная точка F01.** Аудит F00 завершён для [указанных SHA](docs/audit.md). Изменены только документы. Тесты Linux — 28 с подменой PyAutoGUI и 86 у Gideon. Штатный запуск обоих приложений не подтверждён. Windows CI для этой локальной ветки не выполнялся на момент подготовки.
