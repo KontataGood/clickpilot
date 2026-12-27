@@ -1,0 +1,148 @@
+import pytest
+
+from clickpilot.core.actions import ActionKey, ActionPreview, ActionSpec
+from clickpilot.core.arbiter import Busy, RunArbiter, StaleCommand
+from clickpilot.core.lifecycle import RunState as S
+from clickpilot.core.registry import ActionRegistry, Factory, Handler, Registration
+
+T = 50_000_000
+G = frozenset({"trace.local"})
+KEY = ActionKey("test.trace", 1)
+SPEC = ActionSpec(KEY, (), G, 1)
+
+
+def owner(factory: Factory) -> RunArbiter:
+    return RunArbiter("session", ActionRegistry([Registration(SPEC, factory)]))
+
+
+def start(a: RunArbiter, n: int, rounds: int = 1) -> str:
+    return a.start(
+        n, [(KEY, {})], rounds=rounds, interval_ms=50, grants=G, budget=2, now_ns=0
+    ).run_id
+
+
+def release(a: RunArbiter, key: str, expected: S) -> None:
+    last = a.cancel(key, 0)
+    assert last.state is expected
+    assert a.poll(key, 10 * T, grants=G) is last
+    assert [e for e in a.events(key) if e.state.terminal] == [last]
+    assert a.reset(key) is last
+    assert a.status is None
+    with pytest.raises(StaleCommand):
+        a.reset(key)
+
+
+def test_busy_and_replay_across_reset() -> None:
+    calls: list[int] = []
+    a = owner(lambda _: lambda: calls.append(1))
+    old = start(a, 1)
+    assert a.preview(old)[0].spec == SPEC
+    with pytest.raises(Busy):
+        start(a, 2)
+    with pytest.raises(Busy):
+        a.reset(old)
+    release(a, old, S.REJECTED)
+    for n in (1, 2):
+        with pytest.raises(StaleCommand):
+            start(a, n)
+    current = start(a, 3)
+    before = a.events(current)
+    for stale in (old, "other:3", "session:4"):
+        with pytest.raises(StaleCommand):
+            a.approve(stale, 0)
+        with pytest.raises(StaleCommand):
+            a.reject(stale, 0)
+    assert a.events(current) == before
+    a.approve(current, 0)
+    with pytest.raises(ValueError, match="Invalid transition"):
+        a.approve(current, 1)
+    with pytest.raises(Busy):
+        start(a, 4)
+    with pytest.raises(StaleCommand):
+        a.cancel(old, T)
+    with pytest.raises(StaleCommand):
+        a.poll(old, T, grants=frozenset())
+    assert a.poll(current, T, grants=G).state is S.COMPLETED
+    with pytest.raises(StaleCommand):
+        a.reset(old)
+    with pytest.raises(Busy):
+        start(a, 5)
+    release(a, current, S.COMPLETED)
+    assert calls == [1]
+
+
+@pytest.mark.parametrize("prepare", [True, False])
+def test_stop_during_callback(prepare: bool) -> None:
+    calls: list[int] = []
+
+    def stop() -> None:
+        event = a.cancel(key, 0)
+        assert event.state is (S.CANCELLED if prepare else S.STOPPING)
+        assert a.cancel(key, T) is event
+        with pytest.raises(Busy):
+            a.reset(key)
+        with pytest.raises(Busy):
+            start(a, 2)
+        assert a.poll(key, 2 * T, grants=G) is event
+        calls.append(0)
+
+    def factory(_: ActionPreview) -> Handler:
+        if prepare:
+            stop()
+
+        def handle() -> None:
+            calls.append(1)
+            stop()
+
+        return handle
+
+    a = owner(factory)
+    key = start(a, 1, 2)
+    a.approve(key, 0)
+    assert a.poll(key, T, grants=G).attempts == int(not prepare)
+    release(a, key, S.CANCELLED)
+    assert calls == ([0] if prepare else [1, 0])
+    assert start(a, 3) != key
+
+
+def test_validation_and_handler_failure_release() -> None:
+    def fail() -> None:
+        raise ValueError
+
+    a = owner(lambda _: fail)
+    with pytest.raises(ValueError):
+        start(a, 1, 0)
+    assert a.status is None
+    with pytest.raises(StaleCommand):
+        start(a, 1)
+    key = start(a, 2)
+    a.approve(key, 0)
+    assert a.poll(key, T, grants=G).errors == 1
+    release(a, key, S.FAILED)
+    fresh = start(a, 3)
+    assert a.reject(fresh, 1, expired=True).attempts == 0
+    release(a, fresh, S.REJECTED)
+
+
+def test_nested_start_during_validation_and_revocation() -> None:
+    from collections.abc import Iterator
+
+    from clickpilot.core.playback import Step
+
+    class Nested(list[Step]):
+        def __iter__(self) -> Iterator[Step]:
+            with pytest.raises(Busy):
+                start(a, 2)
+            return super().__iter__()
+
+    def factory(_: ActionPreview) -> Handler:
+        a.poll(key, T, grants=frozenset())
+        return lambda: pytest.fail("dispatch after revocation")
+
+    a = owner(factory)
+    key = a.start(
+        1, Nested([(KEY, {})]), rounds=1, interval_ms=50, grants=G, budget=1, now_ns=0
+    ).run_id
+    a.approve(key, 0)
+    assert a.poll(key, T, grants=G).attempts == 0
+    release(a, key, S.CANCELLED)
