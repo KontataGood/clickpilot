@@ -6,7 +6,7 @@ from pathlib import Path
 
 def test_only_local_and_value_imports() -> None:
     root = Path(__file__).resolve().parents[2] / "src" / "clickpilot" / "core"
-    allowed = {"collections.abc", "dataclasses"}
+    allowed = {"collections.abc", "dataclasses", "enum"}
     for path in root.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -16,6 +16,7 @@ def test_only_local_and_value_imports() -> None:
                 if node.level:
                     assert node.level == 1 and node.module in {
                         "actions",
+                        "lifecycle",
                         "schedule",
                         "registry",
                     }, path
