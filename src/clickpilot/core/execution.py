@@ -102,6 +102,12 @@ class Run:
             return self.status
         return self._move(RunState.CANCELLED, now_ns, "cancelled")
 
+    def preparation_failed(self, now_ns: int) -> RunEvent:
+        """Fail before admission, without counting an attempted dispatch."""
+        if self._busy or self.status.state is not RunState.RUNNING:
+            raise RuntimeError("No pending preparation")
+        return self._move(RunState.FAILED, now_ns, "preparation_failed", error=1)
+
     def dispatch(self, handler: Handler, *, now_ns: int) -> bool:
         """Return whether the admitted synchronous test action finished successfully."""
         if self._busy or self.status.state is not RunState.RUNNING:

@@ -1,0 +1,135 @@
+"""Finite, single-owner playback for trusted in-memory test adapters only."""
+
+from collections.abc import Mapping, Sequence
+
+from .actions import ActionKey, ActionPreview, Scalar
+from .execution import Run
+from .lifecycle import RunEvent, RunState
+from .registry import ActionRegistry
+from .schedule import PeriodicSchedule
+
+type Step = tuple[ActionKey, Mapping[str, Scalar]]
+
+
+class ScheduledRun:
+    """One constant cadence. Missed opportunities never drop or reorder steps."""
+
+    def __init__(
+        self,
+        run_id: str,
+        registry: ActionRegistry,
+        steps: Sequence[Step],
+        *,
+        rounds: int,
+        interval_ms: int,
+        grants: frozenset[str],
+        budget: int,
+        now_ns: int,
+    ) -> None:
+        if type(rounds) is not int or rounds < 1:
+            raise ValueError("Expected positive rounds")
+        if type(budget) is not int or budget < 1:
+            raise ValueError("Expected positive budget")
+        self._schedule = PeriodicSchedule(start_ns=0, interval_ms=interval_ms)
+        remaining = budget
+        checked: list[ActionPreview] = []
+        for key, args in steps:
+            preview = registry.preview(
+                key, args, grants=grants, budget=remaining // rounds
+            )
+            remaining -= preview.spec.cost * rounds
+            checked.append(preview)
+        if not checked:
+            raise ValueError("Empty plan")
+        self._steps = tuple(checked)
+        self._required = frozenset(p for step in checked for p in step.spec.requires)
+        self._total = len(checked) * rounds
+        self._remaining = budget
+        self._registry = registry
+        self._run = Run(run_id, now_ns=now_ns)
+        self._origin = 0
+        self._polling = False
+        self._skipped = 0
+
+    @property
+    def steps(self) -> tuple[ActionPreview, ...]:
+        return self._steps
+
+    @property
+    def status(self) -> RunEvent:
+        return self._run.status
+
+    @property
+    def events(self) -> tuple[RunEvent, ...]:
+        return self._run.events
+
+    @property
+    def skipped(self) -> int:
+        return self._skipped
+
+    @property
+    def remaining_budget(self) -> int:
+        return self._remaining
+
+    @property
+    def next_ns(self) -> int | None:
+        if self.status.state is RunState.RUNNING:
+            return self._origin + self._schedule.next_ns
+        return None
+
+    def approve(self, now_ns: int) -> RunEvent:
+        event = self._run.approve(now_ns)
+        self._origin = now_ns
+        return event
+
+    def reject(self, now_ns: int, *, expired: bool = False) -> RunEvent:
+        return self._run.reject(now_ns, expired=expired)
+
+    def cancel(self, now_ns: int) -> RunEvent:
+        return self._run.cancel(now_ns)
+
+    def poll(self, now_ns: int, *, grants: frozenset[str]) -> RunEvent:
+        if self.status.state is not RunState.RUNNING:
+            return self.status
+        if type(now_ns) is not int:
+            raise TypeError("Expected integer nanoseconds")
+        if type(grants) is not frozenset or not self._required.issubset(grants):
+            return self.cancel(now_ns)
+        # A reentrant notification can revoke admission, never consume a tick.
+        if self._polling:
+            return self.status
+        tick = self._schedule.poll(now_ns - self._origin)
+        if tick is None:
+            return self.status
+        self._skipped += tick.skipped
+        self._polling = True
+        try:
+            return self._dispatch_next(now_ns, grants)
+        finally:
+            self._polling = False
+
+    def _dispatch_next(self, now_ns: int, grants: frozenset[str]) -> RunEvent:
+        step = self._steps[self.status.succeeded % len(self._steps)]
+        try:
+            handler = self._registry.bind(
+                step.spec.key,
+                dict(step.arguments),
+                grants=grants,
+                budget=self._remaining,
+            )
+        except Exception:
+            if self.status.state.terminal:
+                return self.status
+            return self._run.preparation_failed(now_ns)
+        # A factory may have synchronously withdrawn the run.
+        if self.status.state is not RunState.RUNNING:
+            return self.status
+        self._remaining -= step.spec.cost
+        self._run.dispatch(handler, now_ns=now_ns)
+        return self._after_dispatch(now_ns)
+
+    def _after_dispatch(self, now_ns: int) -> RunEvent:
+        event = self.status
+        if event.state is RunState.RUNNING and event.succeeded == self._total:
+            return self._run.complete(now_ns)
+        return event
