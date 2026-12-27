@@ -7,7 +7,7 @@ from pathlib import Path
 def test_only_local_and_value_imports() -> None:
     root = Path(__file__).resolve().parents[2] / "src" / "clickpilot" / "core"
     domain = {"actions", "schedule", "lifecycle"}
-    application = {"registry", "execution", "playback"}
+    application = {"registry", "execution", "playback", "arbiter"}
     for path in root.rglob("*.py"):
         assert path.stem in domain | application | {"__init__"}
         allowed = {"dataclasses", "enum"}
