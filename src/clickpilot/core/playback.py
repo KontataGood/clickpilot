@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 
 from .actions import ActionKey, ActionPreview, Scalar
 from .execution import Run
-from .lifecycle import RunEvent, RunState
+from .lifecycle import RunEvent, RunState, RunStatistics
 from .registry import ActionRegistry
 from .schedule import PeriodicSchedule
 
@@ -133,3 +133,9 @@ class ScheduledRun:
         if event.state is RunState.RUNNING and event.succeeded == self._total:
             return self._run.complete(now_ns)
         return event
+
+    @property
+    def statistics(self) -> RunStatistics:
+        return RunStatistics(
+            self.status, self._run.dropped, self.skipped, self.remaining_budget
+        )

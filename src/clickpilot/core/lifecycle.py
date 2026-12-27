@@ -40,3 +40,17 @@ class RunEvent:
     attempts: int = 0
     succeeded: int = 0
     errors: int = 0
+    started_ns: int | None = None
+
+    @property
+    def duration_ns(self) -> int:
+        """Virtual time from consent through this event, excluding preview."""
+        return 0 if self.started_ns is None else self.at_ns - self.started_ns
+
+
+@dataclass(frozen=True, slots=True)
+class RunStatistics:
+    event: RunEvent
+    dropped_events: int
+    skipped_ticks: int
+    remaining_budget: int

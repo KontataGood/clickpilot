@@ -160,3 +160,28 @@ def test_binding_or_dispatch_failure_does_not_retry(in_factory: bool) -> None:
     assert playback.remaining_budget == (12 if in_factory else 10)
     assert "sensitive" not in repr(playback.events)
     assert playback.poll(100 * MS, grants=GRANTS) == error
+
+
+def test_multipoint_statistics_survive_eviction_and_inflight_stop() -> None:
+    calls: list[dict[str, Scalar]] = []
+
+    def factory(preview: ActionPreview) -> Handler:
+        def handle() -> None:
+            calls.append(dict(preview.arguments))
+            if len(calls) == 120:
+                playback.cancel(6010 * MS)
+
+        return handle
+
+    steps = [point("a"), point("b", "right"), point("c", "double")]
+    playback = build(factory, steps, rounds=41, budget=246)
+    playback.approve(0)
+    for i in range(1, 124):
+        playback.poll(i * 50 * MS, grants=GRANTS)
+    stats = playback.statistics
+    assert calls == [dict(args) for _, args in steps] * 40
+    assert stats.event.state is S.CANCELLED
+    assert stats.event.attempts == stats.event.succeeded == len(calls)
+    assert stats.event.duration_ns == 6010 * MS
+    assert stats.remaining_budget == 6 and stats.skipped_ticks == 0
+    assert stats.dropped_events > 0
