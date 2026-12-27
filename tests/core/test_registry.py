@@ -98,3 +98,22 @@ def test_invalid_specs() -> None:
         replace(SPEC, fields=(("n", int), ("n", str)))
     with pytest.raises(ValueError):
         replace(SPEC, requires=frozenset({""}))
+
+
+def test_delayed_poll_never_replays_missed_actions() -> None:
+    from clickpilot.core.schedule import PeriodicSchedule
+
+    trace = Trace()
+    catalog = ActionRegistry([Registration(SPEC, trace.factory)])
+    schedule = PeriodicSchedule(start_ns=0, interval_ms=50)
+    for now_ms in (0, 49, 50, 50, 213, 213, 250):
+        tick = schedule.poll(now_ms * 1_000_000)
+        if tick is not None:
+            handler = catalog.bind(
+                KEY,
+                {"point": "a", "sequence": tick.due_ns // 50_000_000},
+                grants=GRANTS,
+                budget=2,
+            )
+            handler()
+    assert [dict(event.arguments)["sequence"] for event in trace.events] == [1, 4, 5]
