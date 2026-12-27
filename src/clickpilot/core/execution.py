@@ -57,6 +57,9 @@ class Run:
             old.attempts + attempt,
             old.succeeded + success,
             old.errors + error,
+            now_ns
+            if old.state is RunState.AWAITING_CONSENT and state is RunState.RUNNING
+            else old.started_ns,
         )
         self._events.append(event)
         return event

@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 from .actions import ActionPreview
-from .lifecycle import RunEvent
+from .lifecycle import RunEvent, RunStatistics
 from .playback import ScheduledRun, Step
 from .registry import ActionRegistry
 
@@ -101,3 +101,6 @@ class RunArbiter:
             raise Busy
         self._current = None
         return run.status
+
+    def statistics(self, run_id: str) -> RunStatistics:
+        return self._match(run_id).statistics
