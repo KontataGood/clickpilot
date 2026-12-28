@@ -1,0 +1,25 @@
+name: Windows wheel isolation preflight
+on:
+  push:
+    branches: [packaging/windows-wheels]
+    paths: [.github/workflows/wheel-isolation.yml]
+permissions: {}
+jobs:
+  isolation:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - name: Check prerequisites without checkout or package execution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $feature = Get-WindowsFeature -Name Hyper-V
+          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+          $feature | Select-Object Name,Installed
+          $cpu | Select-Object VirtualizationFirmwareEnabled,VMMonitorModeExtensions,SecondLevelAddressTranslationExtensions
+          $os = docker info --format '{{.OSType}}'
+          Write-Output "Docker OS = $os"
+          if ($os -ne 'windows' -or !$feature.Installed) {
+            throw 'No Windows Hyper-V container isolation. Do not run build backends here.'
+          }
