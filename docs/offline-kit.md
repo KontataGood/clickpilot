@@ -22,6 +22,8 @@ NO_WHEEL — релиз не содержит колёс. NO_MATCH — колё�
 - [PyAutoGUI 0.9.54](https://pypi.org/project/PyAutoGUI/0.9.54/#files) — прямая зависимость A и B.
 - [MouseInfo 0.1.3](https://pypi.org/project/MouseInfo/0.1.3/#files), [PyGetWindow 0.0.9](https://pypi.org/project/PyGetWindow/0.0.9/#files), [PyRect 0.2.0](https://pypi.org/project/PyRect/0.2.0/#files), [PyScreeze 1.0.1](https://pypi.org/project/PyScreeze/1.0.1/#files), [PyTweening 1.2.0](https://pypi.org/project/PyTweening/1.2.0/#files).
 
+[Статическая проверка шести архивов](sdist-review.md) завершена. Решение о сборке не принято.
+
 До подтверждения полного набора совместимых колёс из разрешённых источников не формировать approved.txt или ZIP. После отдельного решения проверять фактические байты по опубликованным хешам, транзитивный набор в чистом окружении с --only-binary=:all: --no-index --dry-run и отсутствие личных данных. Упаковщик сам не выявляет неполный граф зависимостей.
 
 ### Предложение проверки установщиков
