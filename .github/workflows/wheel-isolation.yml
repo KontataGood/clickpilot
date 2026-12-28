@@ -14,13 +14,6 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $feature = Get-WindowsFeature -Name Hyper-V
-          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-          Write-Output "Hyper-V installed = $($feature.Installed)"
-          Write-Output "Virtualization enabled = $($cpu.VirtualizationFirmwareEnabled), SLAT = $($cpu.SecondLevelAddressTranslationExtensions)"
-          $os = docker info --format '{{.OSType}}'
-          Write-Output "Docker OS = $os"
-          docker image ls --format "{{.Repository}}:{{.Tag}}"
-          if ($os -ne 'windows' -or !$feature.Installed) {
-            throw 'No Windows Hyper-V container isolation. Do not run build backends here.'
-          }
+          $image = 'mcr.microsoft.com/windows/nanoserver@sha256:5e25ac4f0c269f789c99cc3ba1334652d80241656b1159c8b4b38150e6dc5687'
+          docker pull $image
+          docker run --rm --isolation=hyperv --network none --user ContainerUser --memory 1g $image cmd.exe /d /c ver
