@@ -1,0 +1,34 @@
+{
+  "scope": "Partial offline kit: two installers only. Installation and transfer not authorized.",
+  "job": "https://github.com/KontataGood/clickpilot/actions/runs/52392048864/job/162058813747",
+  "commit": "5db139088dfb0082703165d764bee634284864e8",
+  "files": [
+    {
+      "name": "python-3.12.10-amd64.exe",
+      "bytes": 26964224,
+      "sha256": "67B5635E80EA51072B87941312D00EC8927C4DB9BA18938F7AD2D27B328B95FB",
+      "status": "Valid",
+      "type": "Authenticode",
+      "publisher": "Python Software Foundation",
+      "issuer": "CN=Microsoft ID Verified CS AOC CA 01, O=Microsoft Corporation, C=US",
+      "certSHA256": "F0E4F5974299809383869188A87D305827ACE5A7336E7C35ED03858D5816EE62",
+      "timestamped": true,
+      "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe",
+      "digestSource": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe.sigstore",
+      "note": "Published Sigstore digest only. Authenticode independently checked on Windows."
+    },
+    {
+      "name": "PowerShell-7.6.11-win-x64.msi",
+      "bytes": 118083584,
+      "sha256": "630C66F5D33CC658B30A3D1DF597DA9A02324A8704F4A912D20A99A09AB9DB87",
+      "status": "Valid",
+      "type": "Authenticode",
+      "publisher": "Microsoft Corporation",
+      "issuer": "CN=Microsoft Code Signing PCA 2024, O=Microsoft Corporation, C=US",
+      "certSHA256": "D33927E4DDA9B91DEF9F8ED282549A49217ED8CACF54577A690963CBC5EFF3ED",
+      "timestamped": true,
+      "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.11/PowerShell-7.6.11-win-x64.msi",
+      "digestSource": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.11/hashes.sha256"
+    }
+  ]
+}
