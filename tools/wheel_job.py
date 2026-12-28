@@ -63,9 +63,12 @@ def prepare(folder):
 def verify(source, data, filename, name, version):
     # Compare every package module to the reviewed sdist, never import it.
     with tarfile.open(fileobj=io.BytesIO(source), mode="r:gz") as tar:
+        notices = {}
         modules = {}
         for item in tar:
             path = item.name.partition("/")[2].removeprefix("src/")
+            if item.isfile() and path in {"AUTHORS.txt", "LICENSE.txt"}:
+                notices[path] = tar.extractfile(item).read()
             if item.isfile() and path.startswith(name + "/") and path.endswith(".py"):
                 modules[path] = tar.extractfile(item).read()
     assert name + "/__init__.py" in modules
@@ -81,21 +84,14 @@ def verify(source, data, filename, name, version):
                 re.fullmatch(r"[a-zA-Z0-9_.-]+", s) and s not in (".", "..")
                 for s in p.split("/")
             )
-            assert p in modules or (
-                p.lower().startswith(prefix)
-                and p[len(prefix) :]
-                in {
-                    "RECORD",
-                    "METADATA",
-                    "WHEEL",
-                    "top_level.txt",
-                    "LICENSE",
-                    "LICENSE.txt",
-                    "licenses/LICENSE",
-                    "licenses/LICENSE.txt",
-                    "licenses/LICENSE.md",
-                }
-            )
+            if p in modules:
+                continue
+            assert p.lower().startswith(prefix)
+            leaf = p[len(prefix) :]
+            if leaf.startswith("licenses/"):
+                assert wheel.read(p) == notices[leaf.removeprefix("licenses/")]
+            elif leaf not in {"RECORD", "METADATA", "WHEEL", "top_level.txt"}:
+                raise ValueError("Unexpected wheel path: " + p[:120])
         assert all(wheel.read(p) == b for p, b in modules.items())
 
         def read(leaf):
