@@ -1,19 +1,17 @@
-name: Windows wheel isolation preflight
+name: Verify isolated Windows wheels
 on:
   push:
     branches: [packaging/windows-wheels]
-    paths: [.github/workflows/wheel-isolation.yml]
-permissions: {}
+    paths: [.github/workflows/wheel-isolation.yml, tools/wheel_job.py, tools/wheel_inside.py]
+permissions:
+  contents: read
 jobs:
   isolation:
     runs-on: windows-2025
-    timeout-minutes: 5
+    timeout-minutes: 18
     steps:
-      - name: Check prerequisites without checkout or package execution
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          $image = 'mcr.microsoft.com/windows/nanoserver@sha256:5e25ac4f0c269f789c99cc3ba1334652d80241656b1159c8b4b38150e6dc5687'
-          docker pull $image
-          docker run --rm --isolation=hyperv --network none --user ContainerUser --memory 1g $image cmd.exe /d /c ver
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compare two offline Hyper-V builds per archive without publishing binaries
+        run: python -I tools/wheel_job.py
