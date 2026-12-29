@@ -55,4 +55,6 @@ python -I tools/verify_published.py /path/to/wheels
 python -m pytest -q --noconftest tests/test_verify_published.py tests/test_windows_graph.py
 ```
 
-Комплект неполный. Отсутствуют PyAutoGUI, MouseInfo, PyGetWindow, PyRect, PyScreeze и PyTweening из контрольной сборки, установщики и приложение. Приватное сохранение опубликованных пакетов из облачной среды не даёт канала для получения шести файлов с Windows-раннера. Перенос и установка не разрешены.
+В архив 23 опубликованных файлов не входят PyAutoGUI, MouseInfo, PyGetWindow, PyRect, PyScreeze и PyTweening из контрольной сборки, установщики и приложение. Приватное сохранение опубликованных пакетов из облачной среды не даёт канала для получения шести файлов с Windows-раннера. Перенос и установка не разрешены.
+
+[После PR 24](wheel-results.md) остальные шесть колёс сохранены отдельно в Library после воспроизведения в изоляции со сверкой Windows SHA-256.
