@@ -1,0 +1,26 @@
+name: Verify source-only demo archive
+on:
+  push:
+    branches: [ci/demo-zip]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 1eeb69c9f07f3f76f60806c9933953ca36cf8f4d
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -I -B -S tools/pack_core_demo.py
+      - run: |
+          python -I -B -S -c "import hashlib,pathlib,sys; sys.exit(hashlib.sha256(pathlib.Path('ClickPilot-Core-Demo-26cb098.zip').read_bytes()).hexdigest() != '0b49131b67e053bc7065d5070d6df6457d658a7219b36f6ba96c376575fdb6c5')"
