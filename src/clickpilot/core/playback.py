@@ -158,17 +158,28 @@ class ScheduledRun:
         finally:
             self._polling = False
 
+    def _catalog_ready(self) -> bool:
+        # A registry callback may revoke admission during the generation read.
+        generation = self._registry.generation
+        if self.status.state is not RunState.RUNNING:
+            return False
+        if generation is not self._plan.catalog_generation:
+            raise ValueError("Catalog changed during preparation")
+        return True
+
     def _dispatch_next(self, now_ns: int, grants: frozenset[str]) -> RunEvent:
-        if self._registry.generation is not self._plan.catalog_generation:
-            return self._run.preparation_failed(now_ns)
         step = self._plan.steps[self.status.succeeded % len(self._plan.steps)]
         try:
+            if not self._catalog_ready():
+                return self.status
             handler = self._registry.bind(
                 step.spec.key,
                 dict(step.arguments),
                 grants=grants,
                 budget=self._remaining,
             )
+            if self.status.state is not RunState.RUNNING or not self._catalog_ready():
+                return self.status
         except BaseException as exc:
             # Close admission before propagating an interrupt to the owner.
             if not self.status.state.terminal:
@@ -176,12 +187,6 @@ class ScheduledRun:
             if not isinstance(exc, Exception):
                 raise
             return self.status
-        # A factory may have synchronously withdrawn the run.
-        if self.status.state is not RunState.RUNNING:
-            return self.status
-        # The factory may also have replaced the catalog. Cancellation wins.
-        if self._registry.generation is not self._plan.catalog_generation:
-            return self._run.preparation_failed(now_ns)
         self._remaining -= step.spec.cost
         self._run.dispatch(handler, now_ns=now_ns)
         return self._after_dispatch(now_ns)
