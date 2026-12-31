@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-REV = "26cb098d1beef99ac400e2f9ecf4755c24b7288f"
+REV = "7beacf862f844f7979f779cbdf963fb403460079"
 FILES = (
     "examples/core_demo.py",
     "src/clickpilot/__init__.py",
@@ -36,6 +36,7 @@ def build() -> bytes:
         f"ClickPilot Automation Core | Demo only | {REV}\n\n"
         "Python 3.12. Распакуйте ZIP в пустую папку. Из неё выполните\n\n"
         "python -B -S -m examples.core_demo\n\n"
+        "Сначала изменение интервала после оценки отклоняется без действий.\n"
         "Полный прогон записывает A B C. После отмены остаются A B.\n"
         "Время виртуальное. Метки хранятся в памяти. Устройства не используются.\n"
         "В архиве только пример ядра. Графического приложения и установщика нет.\n"
@@ -71,8 +72,9 @@ def smoke(data: bytes) -> None:
             cwd=root, env={**os.environ, "PYTHONPATH": ""},
             timeout=15, capture_output=True, check=True, text=True,
         )
-        summaries = [s for s in result.stdout.splitlines() if s.startswith("recorded=")]
+        summaries = [s for s in result.stdout.splitlines() if s.startswith(("REFUSED", "recorded="))]
         if result.stderr or summaries != [
+            "REFUSED | interval_ms=10 | bindings=0 actions=0",
             "recorded=3/3 errors=0 skipped_ticks=1 budget_left=0 duration_ms=200",
             "recorded=2/3 errors=0 skipped_ticks=1 budget_left=1 duration_ms=175",
         ]:
