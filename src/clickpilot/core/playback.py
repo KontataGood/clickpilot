@@ -42,6 +42,7 @@ def prepare_plan(
     if type(budget) is not int or budget < 1:
         raise ValueError("Expected positive budget")
     schedule = PeriodicSchedule(start_ns=0, interval_ms=interval_ms)
+    generation = registry.generation
     remaining = budget
     checked: list[ActionPreview] = []
     for key, args in steps:
@@ -52,6 +53,8 @@ def prepare_plan(
         checked.append(preview)
     if not checked:
         raise ValueError("Empty plan")
+    if registry.generation is not generation:
+        raise ValueError("Catalog changed during validation")
     plan = PlanPreview(
         tuple(checked),
         rounds,
@@ -59,7 +62,7 @@ def prepare_plan(
         frozenset(p for step in checked for p in step.spec.requires),
         budget - remaining,
         budget,
-        registry.generation,
+        generation,
     )
     return plan, schedule
 
@@ -156,6 +159,8 @@ class ScheduledRun:
             self._polling = False
 
     def _dispatch_next(self, now_ns: int, grants: frozenset[str]) -> RunEvent:
+        if self._registry.generation is not self._plan.catalog_generation:
+            return self._run.preparation_failed(now_ns)
         step = self._plan.steps[self.status.succeeded % len(self._plan.steps)]
         try:
             handler = self._registry.bind(
@@ -174,6 +179,9 @@ class ScheduledRun:
         # A factory may have synchronously withdrawn the run.
         if self.status.state is not RunState.RUNNING:
             return self.status
+        # The factory may also have replaced the catalog. Cancellation wins.
+        if self._registry.generation is not self._plan.catalog_generation:
+            return self._run.preparation_failed(now_ns)
         self._remaining -= step.spec.cost
         self._run.dispatch(handler, now_ns=now_ns)
         return self._after_dispatch(now_ns)
