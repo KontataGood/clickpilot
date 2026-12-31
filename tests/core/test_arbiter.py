@@ -222,3 +222,83 @@ def test_preflight_does_not_change_active_run_or_consume_start_numbers() -> None
     assert before == (a.events(key), a.statistics(key))
     release(a, key, S.CANCELLED)
     assert start(a, 2) == "session:2"
+
+
+@pytest.mark.parametrize("change", ["rounds", "interval", "budget", "version", "catalog"])
+def test_start_compares_full_estimate_before_reserving_slot(change: str) -> None:
+    second = ActionKey(KEY.action_id, 2)
+    spec = ActionSpec(second, (), G, 1)
+
+    def factory(_: ActionPreview) -> Handler:
+        pytest.fail("preflight must not bind")
+
+    def make() -> RunArbiter:
+        registry = ActionRegistry([Registration(SPEC, factory), Registration(spec, factory)])
+        return RunArbiter("demo", registry)
+
+    a = make()
+    plan = a.preflight([(KEY, {})], rounds=1, interval_ms=1000, grants=G, budget=10)
+    if change == "catalog":
+        a = make()
+    with pytest.raises(ValueError, match="Plan changed"):
+        a.start(
+            1, [(second if change == "version" else KEY, {})],
+            rounds=10 if change == "rounds" else 1,
+            interval_ms=1 if change == "interval" else 1000,
+            grants=G, budget=11 if change == "budget" else 10,
+            now_ns=0, expected_plan=plan,
+        )
+    assert a.status is None
+    with pytest.raises(StaleCommand):
+        start(a, 1)
+    assert start(a, 2) == "demo:2"
+
+
+def test_matching_estimate_never_supplies_consent_or_live_permissions() -> None:
+    a = owner(lambda _: pytest.fail("no live permission"))
+    plan = a.preflight([(KEY, {})], rounds=2, interval_ms=50, grants=G, budget=3)
+    event = a.start(
+        1, [(KEY, {})], rounds=2, interval_ms=50, grants=G, budget=3,
+        now_ns=0, expected_plan=plan,
+    )
+    key = event.run_id
+    assert a.plan_preview(key) == plan and a.plan_preview(key) is not plan
+    assert a.preview(key) == plan.steps and plan.budget == 3
+    assert event.state is S.AWAITING_CONSENT
+    assert a.poll(key, T, grants=G) is event
+    a.approve(key, T)
+    assert a.poll(key, 2 * T, grants=frozenset()).state is S.CANCELLED
+    assert a.statistics(key).remaining_budget == 3
+    release(a, key, S.CANCELLED)
+    with pytest.raises(StaleCommand):
+        a.plan_preview(key)
+
+
+def test_mutated_inputs_and_busy_slot_with_expected_plan() -> None:
+    spec = ActionSpec(KEY, (("label", str),), G, 1)
+
+    def factory(_: ActionPreview) -> Handler:
+        pytest.fail("must not bind")
+
+    a = RunArbiter("s", ActionRegistry([Registration(spec, factory)]))
+    args = {"label": "before"}
+    plan = a.preflight([(KEY, args)], rounds=1, interval_ms=50, grants=G, budget=1)
+
+    def request(number: int, grants: frozenset[str]) -> str:
+        return a.start(
+            number, [(KEY, args)], rounds=1, interval_ms=50, grants=grants,
+            budget=1, now_ns=0, expected_plan=plan,
+        ).run_id
+
+    args["label"] = "changed"
+    with pytest.raises(ValueError, match="Plan changed"):
+        request(1, G)
+    args["label"] = "before"
+    with pytest.raises(PermissionError):
+        request(2, frozenset())
+    key = request(3, G)
+    args.clear()
+    with pytest.raises(Busy):
+        request(4, G)
+    assert a.plan_preview(key) == plan
+    release(a, key, S.REJECTED)
