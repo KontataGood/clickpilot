@@ -86,6 +86,9 @@ class ScheduledRun:
         return self._run.reject(now_ns, expired=expired)
 
     def cancel(self, now_ns: int) -> RunEvent:
+        # The scheduler advances before a factory can reenter, even without an event.
+        if self.status.state is RunState.RUNNING and type(now_ns) is int:
+            now_ns = max(now_ns, self._origin + self._schedule.last_seen_ns)
         return self._run.cancel(now_ns)
 
     def poll(self, now_ns: int, *, grants: frozenset[str]) -> RunEvent:

@@ -146,3 +146,30 @@ def test_nested_start_during_validation_and_revocation() -> None:
     a.approve(key, 0)
     assert a.poll(key, T, grants=G).attempts == 0
     release(a, key, S.CANCELLED)
+
+
+@pytest.mark.parametrize("mode", ["factory", "revoke", "waiting"])
+def test_late_stop_keeps_last_accepted_poll_time(mode: str) -> None:
+    calls: list[int] = []
+
+    def factory(_: ActionPreview) -> Handler:
+        if mode == "revoke":
+            a.poll(key, 0, grants=frozenset())
+        else:
+            a.cancel(key, 0)
+        return lambda: calls.append(1)
+
+    a = owner(factory)
+    key = start(a, 1)
+    a.approve(key, T)
+    elapsed = T // 2 if mode == "waiting" else 3 * T + 1
+    event = a.poll(key, T + elapsed, grants=G)
+    if mode == "waiting":
+        assert event.state is S.RUNNING
+        event = a.cancel(key, 0)
+    assert event.state is S.CANCELLED
+    assert event.duration_ns == elapsed
+    assert [e.at_ns for e in a.events(key)[-2:]] == [T + elapsed] * 2
+    assert a.statistics(key).skipped_ticks == (0 if mode == "waiting" else 2)
+    assert event.attempts == 0 and not calls
+    release(a, key, S.CANCELLED)
