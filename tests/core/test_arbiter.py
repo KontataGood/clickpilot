@@ -302,3 +302,62 @@ def test_mutated_inputs_and_busy_slot_with_expected_plan() -> None:
         request(4, G)
     assert a.plan_preview(key) == plan
     release(a, key, S.REJECTED)
+
+
+class ReloadableCatalog(ActionRegistry):
+
+    def replace(self, factory: Factory) -> None:
+        # Simulate a catalog reload without changing key, cost or permissions.
+        super().__init__([Registration(SPEC, factory)])
+
+
+@pytest.mark.parametrize("when", ["before", "during", "cancel"])
+def test_generation_change_closes_dispatch_gate(when: str) -> None:
+    calls: list[str] = []
+
+    def replacement(_: ActionPreview) -> Handler:
+        calls.append("new factory")
+        return lambda: calls.append("new handler")
+
+    def original(_: ActionPreview) -> Handler:
+        catalog.replace(replacement)
+        if when == "cancel":
+            a.cancel(key, T)
+        return lambda: calls.append("old handler")
+
+    catalog = ReloadableCatalog([Registration(SPEC, original)])
+    a = RunArbiter("demo", catalog)
+    plan = a.preflight([(KEY, {})], rounds=1, interval_ms=50, grants=G, budget=1)
+    key = a.start(
+        1, [(KEY, {})], rounds=1, interval_ms=50, grants=G, budget=1,
+        now_ns=0, expected_plan=plan,
+    ).run_id
+    a.approve(key, 0)
+    if when == "before":
+        catalog.replace(replacement)
+    event = a.poll(key, T, grants=G)
+    assert calls == []
+    assert event.attempts == 0 and a.statistics(key).remaining_budget == 1
+    release(a, key, S.CANCELLED if when == "cancel" else S.FAILED)
+    assert start(a, 2) == "demo:2"
+
+
+def test_generation_change_during_argument_snapshot_rejects_plan() -> None:
+    from collections import UserDict
+    from collections.abc import Iterator
+
+    catalog = ReloadableCatalog([Registration(SPEC, lambda _: lambda: None)])
+
+    class ReloadingArgs(UserDict[str, str]):
+        def __iter__(self) -> Iterator[str]:
+            catalog.replace(lambda _: lambda: None)
+            return super().__iter__()
+
+    a = RunArbiter("demo", catalog)
+    with pytest.raises(ValueError, match="Catalog changed"):
+        a.start(
+            1, [(KEY, ReloadingArgs())], rounds=1, interval_ms=50,
+            grants=G, budget=1, now_ns=0,
+        )
+    assert a.status is None
+    assert start(a, 2) == "demo:2"
