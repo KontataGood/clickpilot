@@ -173,3 +173,52 @@ def test_late_stop_keeps_last_accepted_poll_time(mode: str) -> None:
     assert a.statistics(key).skipped_ticks == (0 if mode == "waiting" else 2)
     assert event.attempts == 0 and not calls
     release(a, key, S.CANCELLED)
+
+
+def test_preflight_prices_all_rounds_without_reserving_a_run() -> None:
+    extra = ActionKey("test.note", 1)
+    spec = ActionSpec(extra, (("text", str),), frozenset({"note"}), 3)
+    grants = G | spec.requires
+    created: list[ActionPreview] = []
+
+    def factory(step: ActionPreview) -> Handler:
+        created.append(step)
+        return lambda: None
+
+    a = RunArbiter("s", ActionRegistry([
+        Registration(SPEC, factory), Registration(spec, factory)
+    ]))
+    args = {"text": "before"}
+    rounds = 10**12
+    plan = a.preflight(
+        [(KEY, {}), (extra, args)], rounds=rounds, interval_ms=50,
+        grants=grants, budget=4 * rounds + 1,
+    )
+    args["text"] = "after"
+    assert plan.steps[1].arguments == (("text", "before"),)
+    assert len(plan.steps) == 2 and plan.rounds == rounds
+    assert plan.max_actions == 2 * rounds and plan.max_cost == 4 * rounds
+    assert plan.required == grants and plan.interval_ms == 50
+    assert a.status is None and not created
+
+    # A prior preview does not authorize a later start with fewer grants.
+    with pytest.raises(PermissionError):
+        a.start(1, [(KEY, {}), (extra, args)], rounds=rounds, interval_ms=50,
+                grants=G, budget=4 * rounds, now_ns=0)
+    assert a.status is None and not created
+
+
+def test_preflight_does_not_change_active_run_or_consume_start_numbers() -> None:
+    a = owner(lambda _: pytest.fail("unexpected bind"))
+    key = start(a, 1)
+    a.approve(key, 0)
+    before = a.events(key), a.statistics(key)
+    for rounds, interval, budget in ((2, 50, 3), (1, 0, 2), (0, 50, 2)):
+        with pytest.raises(ValueError):
+            a.preflight([(KEY, {}), (KEY, {})], rounds=rounds,
+                        interval_ms=interval, grants=G, budget=budget)
+    plan = a.preflight([(KEY, {})], rounds=2, interval_ms=50, grants=G, budget=2)
+    assert plan.max_cost == 2
+    assert before == (a.events(key), a.statistics(key))
+    release(a, key, S.CANCELLED)
+    assert start(a, 2) == "session:2"

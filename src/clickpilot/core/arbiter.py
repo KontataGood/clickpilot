@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from .actions import ActionPreview
 from .lifecycle import RunEvent, RunStatistics
-from .playback import ScheduledRun, Step
+from .playback import PlanPreview, ScheduledRun, Step, prepare_plan
 from .registry import ActionRegistry
 
 
@@ -29,6 +29,22 @@ class RunArbiter:
     @property
     def status(self) -> RunEvent | None:
         return self._current.status if self._current else None
+
+    def preflight(
+        self,
+        steps: Sequence[Step],
+        *,
+        rounds: int,
+        interval_ms: int,
+        grants: frozenset[str],
+        budget: int,
+    ) -> PlanPreview:
+        """Advisory only. Start checks its own inputs and requires consent."""
+        plan, _ = prepare_plan(
+            self._registry, steps, rounds=rounds, interval_ms=interval_ms,
+            grants=grants, budget=budget,
+        )
+        return plan
 
     def start(
         self,

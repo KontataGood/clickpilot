@@ -1,6 +1,7 @@
 """Finite, single-owner playback for trusted in-memory test adapters only."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 from .actions import ActionKey, ActionPreview, Scalar
 from .execution import Run
@@ -9,6 +10,54 @@ from .registry import ActionRegistry
 from .schedule import PeriodicSchedule
 
 type Step = tuple[ActionKey, Mapping[str, Scalar]]
+
+
+@dataclass(frozen=True, slots=True)
+class PlanPreview:
+    steps: tuple[ActionPreview, ...]
+    rounds: int
+    interval_ms: int
+    required: frozenset[str]
+    max_cost: int
+
+    @property
+    def max_actions(self) -> int:
+        return len(self.steps) * self.rounds
+
+
+def prepare_plan(
+    registry: ActionRegistry,
+    steps: Sequence[Step],
+    *,
+    rounds: int,
+    interval_ms: int,
+    grants: frozenset[str],
+    budget: int,
+) -> tuple[PlanPreview, PeriodicSchedule]:
+    """Validate a finite plan without binding a handler or allocating a run."""
+    if type(rounds) is not int or rounds < 1:
+        raise ValueError("Expected positive rounds")
+    if type(budget) is not int or budget < 1:
+        raise ValueError("Expected positive budget")
+    schedule = PeriodicSchedule(start_ns=0, interval_ms=interval_ms)
+    remaining = budget
+    checked: list[ActionPreview] = []
+    for key, args in steps:
+        preview = registry.preview(
+            key, args, grants=grants, budget=remaining // rounds
+        )
+        remaining -= preview.spec.cost * rounds
+        checked.append(preview)
+    if not checked:
+        raise ValueError("Empty plan")
+    plan = PlanPreview(
+        tuple(checked),
+        rounds,
+        interval_ms,
+        frozenset(p for step in checked for p in step.spec.requires),
+        budget - remaining,
+    )
+    return plan, schedule
 
 
 class ScheduledRun:
@@ -26,24 +75,13 @@ class ScheduledRun:
         budget: int,
         now_ns: int,
     ) -> None:
-        if type(rounds) is not int or rounds < 1:
-            raise ValueError("Expected positive rounds")
-        if type(budget) is not int or budget < 1:
-            raise ValueError("Expected positive budget")
-        self._schedule = PeriodicSchedule(start_ns=0, interval_ms=interval_ms)
-        remaining = budget
-        checked: list[ActionPreview] = []
-        for key, args in steps:
-            preview = registry.preview(
-                key, args, grants=grants, budget=remaining // rounds
-            )
-            remaining -= preview.spec.cost * rounds
-            checked.append(preview)
-        if not checked:
-            raise ValueError("Empty plan")
-        self._steps = tuple(checked)
-        self._required = frozenset(p for step in checked for p in step.spec.requires)
-        self._total = len(checked) * rounds
+        plan, self._schedule = prepare_plan(
+            registry, steps, rounds=rounds, interval_ms=interval_ms,
+            grants=grants, budget=budget,
+        )
+        self._steps = plan.steps
+        self._required = plan.required
+        self._total = plan.max_actions
         self._remaining = budget
         self._registry = registry
         self._run = Run(run_id, now_ns=now_ns)
