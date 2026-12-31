@@ -25,6 +25,11 @@ class PeriodicSchedule:
     def next_ns(self) -> int:
         return self._next
 
+    @property
+    def last_seen_ns(self) -> int:
+        """Latest accepted clock reading, including polls before the next tick."""
+        return self._last_seen
+
     def poll(self, now_ns: int) -> Tick | None:
         if type(now_ns) is not int:
             raise TypeError("Expected integer nanoseconds")
