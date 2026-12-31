@@ -26,7 +26,8 @@ jobs:
       - name: Verify checkout and Python
         run: |
           python -c "import subprocess, sys; rev = subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip(); print(rev, sys.version); sys.exit(rev != 'e4f5ee69c82b33a3037371825c175ffaa0b8c3a4' or sys.version_info[:2] != (3, 12))"
-      - run: python -m pip install --only-binary=:all: pytest==9.2.0
+      - run: |
+          python -m pip install --only-binary=:all: pytest==9.2.0
       - name: Run isolated core tests
         env:
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
