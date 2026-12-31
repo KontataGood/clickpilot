@@ -1,6 +1,6 @@
 name: Verify isolated Automation Core at PR 30
 on:
-  push:
+  pull_request:
     branches: [ci/core-30]
 permissions:
   contents: read
