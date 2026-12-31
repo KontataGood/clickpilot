@@ -56,6 +56,7 @@ class RunArbiter:
         grants: frozenset[str],
         budget: int,
         now_ns: int,
+        expected_plan: PlanPreview | None = None,
     ) -> RunEvent:
         if type(number) is not int or number <= self._last_start:
             raise StaleCommand
@@ -65,7 +66,7 @@ class RunArbiter:
             raise Busy
         self._occupied = True
         try:
-            self._current = ScheduledRun(
+            candidate = ScheduledRun(
                 f"{self._session}:{number}",
                 self._registry,
                 steps,
@@ -75,7 +76,12 @@ class RunArbiter:
                 budget=budget,
                 now_ns=now_ns,
             )
-            return self._current.status
+            if expected_plan is not None and (
+                type(expected_plan) is not PlanPreview or candidate.plan != expected_plan
+            ):
+                raise ValueError("Plan changed since preflight")
+            self._current = candidate
+            return candidate.status
         finally:
             self._occupied = False
 
@@ -84,6 +90,10 @@ class RunArbiter:
         if type(run_id) is not str or run is None or run.status.run_id != run_id:
             raise StaleCommand
         return run
+
+    def plan_preview(self, run_id: str) -> PlanPreview:
+        """Full validated snapshot for the specific run, independent of consent."""
+        return self._match(run_id).plan
 
     def preview(self, run_id: str) -> tuple[ActionPreview, ...]:
         return self._match(run_id).steps

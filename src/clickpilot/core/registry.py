@@ -19,6 +19,7 @@ class ActionRegistry:
     """Construct once per catalog generation. Resolve exact versions only."""
 
     def __init__(self, entries: Iterable[Registration]) -> None:
+        self._generation = object()
         self._entries: dict[ActionKey, Registration] = {}
         for entry in entries:
             key = entry.spec.key
@@ -27,6 +28,11 @@ class ActionRegistry:
             if not callable(entry.factory):
                 raise TypeError("Expected a handler factory")
             self._entries[key] = entry
+
+    @property
+    def generation(self) -> object:
+        """Local catalog identity for comparisons only. Grants no permissions."""
+        return self._generation
 
     def describe(self, key: ActionKey) -> ActionSpec:
         return self._entries[key].spec

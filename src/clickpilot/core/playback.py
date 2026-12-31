@@ -1,7 +1,7 @@
 """Finite, single-owner playback for trusted in-memory test adapters only."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .actions import ActionKey, ActionPreview, Scalar
 from .execution import Run
@@ -19,6 +19,8 @@ class PlanPreview:
     interval_ms: int
     required: frozenset[str]
     max_cost: int
+    budget: int
+    catalog_generation: object = field(repr=False)
 
     @property
     def max_actions(self) -> int:
@@ -56,6 +58,8 @@ def prepare_plan(
         interval_ms,
         frozenset(p for step in checked for p in step.spec.requires),
         budget - remaining,
+        budget,
+        registry.generation,
     )
     return plan, schedule
 
@@ -79,9 +83,7 @@ class ScheduledRun:
             registry, steps, rounds=rounds, interval_ms=interval_ms,
             grants=grants, budget=budget,
         )
-        self._steps = plan.steps
-        self._required = plan.required
-        self._total = plan.max_actions
+        self._plan = plan
         self._remaining = budget
         self._registry = registry
         self._run = Run(run_id, now_ns=now_ns)
@@ -90,8 +92,12 @@ class ScheduledRun:
         self._skipped = 0
 
     @property
+    def plan(self) -> PlanPreview:
+        return self._plan
+
+    @property
     def steps(self) -> tuple[ActionPreview, ...]:
-        return self._steps
+        return self._plan.steps
 
     @property
     def status(self) -> RunEvent:
@@ -134,7 +140,7 @@ class ScheduledRun:
             return self.status
         if type(now_ns) is not int:
             raise TypeError("Expected integer nanoseconds")
-        if type(grants) is not frozenset or not self._required.issubset(grants):
+        if type(grants) is not frozenset or not self._plan.required.issubset(grants):
             return self.cancel(now_ns)
         # A reentrant notification can revoke admission, never consume a tick.
         if self._polling:
@@ -150,7 +156,7 @@ class ScheduledRun:
             self._polling = False
 
     def _dispatch_next(self, now_ns: int, grants: frozenset[str]) -> RunEvent:
-        step = self._steps[self.status.succeeded % len(self._steps)]
+        step = self._plan.steps[self.status.succeeded % len(self._plan.steps)]
         try:
             handler = self._registry.bind(
                 step.spec.key,
@@ -174,7 +180,7 @@ class ScheduledRun:
 
     def _after_dispatch(self, now_ns: int) -> RunEvent:
         event = self.status
-        if event.state is RunState.RUNNING and event.succeeded == self._total:
+        if event.state is RunState.RUNNING and event.succeeded == self._plan.max_actions:
             return self._run.complete(now_ns)
         return event
 
