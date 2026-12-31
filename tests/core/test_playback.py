@@ -1,3 +1,5 @@
+from asyncio import CancelledError
+
 import pytest
 
 from clickpilot.core.actions import ActionKey, ActionPreview, ActionSpec, Scalar
@@ -185,3 +187,36 @@ def test_multipoint_statistics_survive_eviction_and_inflight_stop() -> None:
     assert stats.event.duration_ns == 6010 * MS
     assert stats.remaining_budget == 6 and stats.skipped_ticks == 0
     assert stats.dropped_events > 0
+
+
+@pytest.mark.parametrize("signal", [KeyboardInterrupt, CancelledError])
+@pytest.mark.parametrize("withdraw", [False, True])
+def test_interrupted_factory_closes_admission(
+    signal: type[BaseException], withdraw: bool
+) -> None:
+    trace = Trace()
+    preparations = 0
+
+    def factory(preview: ActionPreview) -> Handler:
+        nonlocal preparations
+        preparations += 1
+        if preparations == 1:
+            if withdraw:
+                playback.cancel(55 * MS)
+            raise signal("private")
+        return trace.factory(preview)
+
+    playback = build(factory, [point("a")])
+    playback.approve(0)
+    with pytest.raises(signal):
+        playback.poll(50 * MS, grants=GRANTS)
+    final = playback.status
+    assert final.state is (S.CANCELLED if withdraw else S.FAILED)
+    assert final.errors == int(not withdraw)
+    assert final.attempts == final.succeeded == 0
+    assert playback.remaining_budget == 12 and playback.next_ns is None
+    assert playback.poll(100 * MS, grants=GRANTS) is final
+    assert playback.cancel(101 * MS) is final
+    assert preparations == 1 and not trace.calls
+    assert sum(e.state.terminal for e in playback.events) == 1
+    assert "private" not in repr(playback.events)

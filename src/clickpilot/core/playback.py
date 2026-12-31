@@ -117,10 +117,13 @@ class ScheduledRun:
                 grants=grants,
                 budget=self._remaining,
             )
-        except Exception:
-            if self.status.state.terminal:
-                return self.status
-            return self._run.preparation_failed(now_ns)
+        except BaseException as exc:
+            # Close admission before propagating an interrupt to the owner.
+            if not self.status.state.terminal:
+                self._run.preparation_failed(now_ns)
+            if not isinstance(exc, Exception):
+                raise
+            return self.status
         # A factory may have synchronously withdrawn the run.
         if self.status.state is not RunState.RUNNING:
             return self.status
