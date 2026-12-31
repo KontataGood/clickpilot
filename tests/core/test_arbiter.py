@@ -361,3 +361,40 @@ def test_generation_change_during_argument_snapshot_rejects_plan() -> None:
         )
     assert a.status is None
     assert start(a, 2) == "demo:2"
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+@pytest.mark.parametrize("outcome", ["revoke", "revoke_and_replace", "error"])
+def test_catalog_read_during_admission(when: str, outcome: str) -> None:
+    calls: list[str] = []
+
+    class CallbackRegistry(ActionRegistry):
+        armed = False
+
+        @property
+        def generation(self) -> object:
+            if self.armed:
+                self.armed = False
+                if outcome == "error":
+                    raise RuntimeError("private")
+                a.poll(key, T + 1, grants=frozenset())
+                if outcome == "revoke_and_replace":
+                    return object()
+            return super().generation
+
+    def factory(_: ActionPreview) -> Handler:
+        calls.append("bind")
+        registry.armed = when == "after"
+        return lambda: calls.append("dispatch")
+
+    registry = CallbackRegistry([Registration(SPEC, factory)])
+    a = RunArbiter("demo", registry)
+    key = start(a, 1)
+    a.approve(key, 0)
+    registry.armed = when == "before"
+    event = a.poll(key, T, grants=G)
+    assert calls == ([] if when == "before" else ["bind"])
+    assert event.attempts == 0 and a.statistics(key).remaining_budget == 2
+    assert event.errors == int(outcome == "error")
+    assert "private" not in repr(a.events(key))
+    release(a, key, S.FAILED if outcome == "error" else S.CANCELLED)
