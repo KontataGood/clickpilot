@@ -1,0 +1,25 @@
+name: Synthetic stop-traces
+on:
+  push:
+    branches: [ci/stop-traces]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 4d857b27d7184763464c8a7e466eb6a13ee3945b
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -B -S -m unittest discover -s tests -p test_stop_traces.py -v
+        env:
+          PYTHONPATH: src
