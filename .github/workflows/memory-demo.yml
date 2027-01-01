@@ -29,7 +29,8 @@ jobs:
         run: |
           import hashlib, pathlib
           assert hashlib.sha256(pathlib.Path("ClickPilot-Phase2-0435e3c.zip").read_bytes()).hexdigest() == "9cea0261374754eda35e4bbc51e3d9e673cd4e80b97e08fdf5c087f3c5e5f3d5"
-      - run: python -m pip install --only-binary=:all: pytest==9.2.0
+      - run: |
+          python -m pip install --only-binary=:all: pytest==9.2.0
       - env:
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
           PYTHONPATH: src
