@@ -29,3 +29,19 @@ CommandPreview фиксирует одну точку и сочетание пр
 Перед перемещением и каждым нажатием сверяются снимок и условия допуска. После запрета разрешена только обратная очистка подтверждённых нажатий. У движения нет обратной команды. Владелец вызывает stop адаптера и cancel арбитра вместе. Прерванная последовательность даёт FAILED, полное действие с отменой при успешной очистке даёт CANCELLED. Неопределённая передача или ошибка отпускания блокирует адаптер. Сохраняются однопоточные ограничения P2.2 и требование внешнего восстановления. Тестовый каталог не реализует общую блокировку между экземплярами.
 
 Проверка из корня с src и tests в PYTHONPATH — `python -B -S -m unittest test_command_preview test_display_preview test_input_guard`. Откат — исключить command_preview и его тест. Нет зависимости в рабочем приложении.
+
+## Windows x64 · представление в памяти
+
+Сверяем поля с Microsoft Learn — [INPUT](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-input), [MOUSEINPUT](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-mouseinput), [KEYBDINPUT](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-keybdinput). Размеры и смещения для x64 проверяются отдельно по Windows SDK через `cl /nologo /std:c++17 /Zs tests\\input_layout_x64.cpp` из x64 Native Tools. Компоновки нет.
+
+| Тип | Размер / выравнивание | Смещения в байтах |
+|---|---|---|
+| INPUT | 40 / 8 | type 0, объединение 8 |
+| MOUSEINPUT | 32 / 8 | dx 0, dy 4, mouseData 8, dwFlags 12, time 16, dwExtraInfo 24 |
+| KEYBDINPUT | 24 / 8 | wVk 0, wScan 2, dwFlags 4, time 8, dwExtraInfo 16 |
+
+input_layout кодирует только значения из CommandPreview. Фиксированные little-endian поля и явные нулевые промежутки обеспечивают одинаковые байты на разных системах. Выравнивание относится к типам SDK. Адрес Python bytes не используется. Нет динамической загрузки API или передачи ОС. Другие ABI не проверены.
+
+LayoutRecorder получает одно подтверждение на запись, включая освобождение. Подтверждением считается целое 1. Ноль означает отказ. Частичный результат — подтверждённая часть последовательности одиночных записей. Повторной отправки нет. Неопределённый результат блокирует InputGuard. Счётчик не отражает число успешных действий сценария. Пакетную передачу этот тест не моделирует.
+
+С src и tests в PYTHONPATH выполнить `python -B -S -m unittest test_input_layout test_command_preview test_input_guard test_display_preview`. Откат — убрать input_layout и два файла его тестов. Рабочая версия не импортирует модуль.
