@@ -1,0 +1,38 @@
+name: Windows SDK layout and offline byte images
+on:
+  push:
+    branches: [ci/input-layout]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: d76615176297ff13e529afdbc99849847a55cab0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - shell: python
+        run: |
+          import subprocess, os, sys
+          os.environ["PYTHONPATH"] = os.pathsep.join(["src","tests"])
+          subprocess.run([sys.executable,"-B","-S","-m","unittest","-v","test_input_layout","test_command_preview","test_display_preview","test_input_guard"],check=True)
+      - name: Check Windows SDK x64 static assertions without linking
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          if not defined VSROOT exit /b 1
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          echo SDK=%WindowsSDKVersion%
+          cl /nologo /std:c++17 /Zs tests\input_layout_x64.cpp || exit /b 1
+          echo SDK layout verified
