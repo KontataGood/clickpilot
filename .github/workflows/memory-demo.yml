@@ -1,0 +1,46 @@
+name: Phase 2 offline integration
+on:
+  push:
+    branches: [ci/memory-demo]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 00d6b391a7005f4a9a954ddb4e1dc1a623d2972c
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - run: git diff --exit-code dbef9c5314e7faa40e89a96e5602dabbf43e367d HEAD -- src/clickpilot/core tests/core examples/core_demo.py
+      - run: python -B -S -m examples.core_demo
+      - run: python -B -S tools/pack_backend_demo.py
+      - shell: python
+        run: |
+          import hashlib, pathlib
+          assert hashlib.sha256(pathlib.Path("ClickPilot-Phase2-0435e3c.zip").read_bytes()).hexdigest() == "9cea0261374754eda35e4bbc51e3d9e673cd4e80b97e08fdf5c087f3c5e5f3d5"
+      - run: python -m pip install --only-binary=:all: pytest==9.2.0
+      - env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+          PYTHONPATH: src
+        run: python -B -m pytest --noconftest -p no:cacheprovider -q tests/core tests/test_display_preview.py tests/test_input_guard.py tests/test_stop_traces.py tests/test_command_preview.py tests/test_input_layout.py
+      - name: Check Windows SDK x64 static assertions without linking
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          if not defined VSROOT exit /b 1
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          echo SDK=%WindowsSDKVersion%
+          cl /nologo /std:c++17 /Zs tests\input_layout_x64.cpp || exit /b 1
+          echo SDK layout verified
