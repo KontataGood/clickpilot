@@ -1,0 +1,27 @@
+name: In-memory command preview
+on:
+  push:
+    branches: [ci/command-preview]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 5b5a63ca0e76d5be9d3e3195cef9cf060f49df41
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - shell: python
+        run: |
+          import subprocess, os, sys
+          os.environ["PYTHONPATH"] = os.pathsep.join(["src","tests"])
+          subprocess.run([sys.executable,"-B","-S","-m","unittest","-v","test_command_preview","test_display_preview","test_input_guard"],check=True)
