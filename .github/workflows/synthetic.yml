@@ -1,0 +1,25 @@
+name: Synthetic input-guard
+on:
+  push:
+    branches: [ci/input-guard]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 565b4ab5a9cf2382f5366f1cc617a54d3dee8e4a
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -B -S -m unittest discover -s tests -p test_input_guard.py -v
+        env:
+          PYTHONPATH: src
