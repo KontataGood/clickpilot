@@ -1,0 +1,28 @@
+name: Offline timing with isolated Python
+on:
+  push:
+    branches: [ci/offline-timing]
+permissions:
+  contents: read
+jobs:
+  timing:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f4c896bf895d93f1df209f794e24dd6308913c71
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -B -S tools/pack_timing.py --save
+      - shell: python
+        run: |
+          import hashlib, pathlib
+          assert hashlib.sha256(pathlib.Path("TIMING.PYZ").read_bytes()).hexdigest() == "cb67fea590a07333136a60359a7fc688417548a35b74f33035c93f0cee42c393"
