@@ -1,0 +1,29 @@
+name: Display projection with memory-only traces
+on:
+  push:
+    branches: [ci/display-preview]
+permissions:
+  contents: read
+jobs:
+  preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 7c374a8000e1cf06a099374723c8f3a02bc12f01
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -B -S -m unittest discover -s tests -p test_display_preview.py -v
+        env:
+          PYTHONPATH: src
+      - shell: python
+        run: |
+          import subprocess, sys
+          subprocess.run([sys.executable, '-I', '-B', '-S', 'tools/review_probe.py'], input=b'{"probe":1,"status":"PASS","stage":"done","A":["config","fake"],"B":["config","fake","core"]}', check=True)
