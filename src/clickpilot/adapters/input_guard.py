@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from threading import Lock
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -34,15 +35,22 @@ class GuardSession:
     def __init__(self) -> None:
         self._blocked = False
         self._busy = False
-        self._stopped = False
+        self._admission = Lock()
+        self._closed = False
 
     @property
     def blocked(self) -> bool:
         return self._blocked
 
     def stop(self) -> None:
-        """Latch even when idle. No automatic rearm."""
-        self._stopped = True
+        """Only this operation may be called from the external stop thread."""
+        with self._admission:
+            self._closed = True
+
+    @property
+    def _stopped(self) -> bool:
+        with self._admission:
+            return self._closed
 
     def ensure_open(self) -> None:
         if self._blocked:
