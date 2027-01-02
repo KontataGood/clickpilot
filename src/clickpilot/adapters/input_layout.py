@@ -4,6 +4,7 @@ from collections.abc import Callable
 from struct import Struct
 
 from .command_preview import Button, Command, Edge, Modifier, Move
+from .input_guard import GuardSession
 
 # Fixed-width LLP64 fields, explicit padding, little endian.
 _HEADER = Struct("<I4x")
@@ -24,10 +25,11 @@ def encode_x64(command: Command) -> bytes:
     raise TypeError("Expected a supported preview command")
 
 
-class LayoutRecorder:
+class LayoutRecorder(GuardSession):
     """One image per acknowledgement. InputGuard owns stop and unwind policy."""
 
     def __init__(self, sink: Callable[[bytes], int]):
+        super().__init__()
         self._sink = sink
         self._confirmed = 0
 
