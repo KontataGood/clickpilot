@@ -1,5 +1,17 @@
 # Выделенный стенд Windows · F08, F12, F13
 
+## Следующий сеанс после #52 · ожидает разрешения
+
+Только измерительная часть §3 на подменах. Не выполнять §2 повторно. Оператор уже сообщил о проверке комплекта и запуске TIMING.PYZ в госте. Его агрегаты sleep и событий потоков не измеряют QTimer, запуск EXE или системную аварийную комбинацию. PreviewSession в #52 проверяет состояние регистрации на подмене и не устанавливает системный обработчик. Деревья A/B не содержат #52.
+
+1. Сохранить предыдущие результаты до любых действий с копиями. Использовать две отдельные одноразовые копии ClickPilot-Ready по очереди. Исходную VM и её точки не откатывать. Из §1 применить только условия изоляции. Git и Блокнот для этого этапа не нужны. Проверить обычную локальную учётную запись, базовую консоль без перенаправлений, отсутствие сети и DVD, доступность внешнего выключения именно копии. Сверить Windows 11 Pro 26300.9457, 4 vCPU, динамическую память со стартом 6144 МиБ, одинаковые питание и нагрузку хоста. При расхождении остановиться до согласования.
+2. Выполнить только блок §3 на каждой копии. Ориентир 18 + 35 минут на дерево, всего около 106 минут плюс подготовка. Внешний лимит 25 минут на таймеры и 45 на сессию. При превышении, ошибке, смене изоляции или неожиданном окне прервать через Ctrl+C, при отсутствии реакции выключить копию через Hyper-V. F6 не использовать. Не продолжать неполную серию.
+3. Сверить [карточку](windows-vm-report.md). До отдельного разрешения на вынос данных оставить результаты внутри выключенных копий. Не удалять их до проверки сохранности. Здесь сеанс заканчивается.
+
+**Дальнейшие этапы BLOCKED.** Для холодного старта и F12 нужны отдельно согласованные проверенные сборки S1 и интерактивная процедура §§4–5 с хешами эталонов до и после возврата. Для F13 нужен инструментированный стенд §6 с независимым источником остановки. Различать допуск команды и завершение уже допущенного вызова. Сохранить отдельную трассу его результата до очистки и повторного старта. Неизвестная регистрация должна исключать публикацию плана. Проверка формата CSV сама по себе не подтверждает работу Windows.
+
+## Исходные условия декабря · история
+
 Обновление 30.12.2026 — [подготовка ClickPilot-Ready и границы проверок](offline-probe.md). Ниже исходный протокол.
 
 **Только подготовка, решение 28.12 в 16:08 UTC+3.** [Пакет переноса](offline-kit.md). Все действия в госте ниже отложены до отдельного разрешения. Измерений в интерактивной VM нет.
@@ -52,22 +64,43 @@ Remove-Item Env:PYTHONPATH
 
 ## 3. F08 · подмена ввода
 
-В каждой копии S1 указать A или B. Для обоих использовать одни и те же инструменты B с PYTHONPATH соответствующего дерева. Сверить [методику](benchmarks/README.md) и [предыдущие результаты](readiness.md). Не объединять серии с CI.
+На каждой копии открыть новый PowerShell 7.6.11 без профиля. Во второй заменить только A на B в $label. Проверить [методику](benchmarks/README.md). Инструменты из B работают с выбранным src через PYTHONPATH и установленным Qt в venv. Не добавлять -I или -S. Измеряются одинаковые реализации Clicker, сравнение показывает разброс. Не объединять данные с CI.
 
 ```powershell
-Set-Location C:\Lab\B
-$py = 'C:\Lab\venv\Scripts\python.exe'
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
 $label = 'A'
+Set-Location C:\Lab
+$py = Join-Path $env:LOCALAPPDATA 'ClickPilot-Venv\Scripts\python.exe'
+$out = Join-Path $env:LOCALAPPDATA "F08-$label"
+if ((Get-FileHash SHA256SUMS).Hash -ne 'c434d0d62a14b2b98dcfc76b8f47f93ea71304d5a52ba2026a88c716206e4d26') { throw 'manifest' }
+if ((Get-ChildItem -File -Force -Recurse).Count -ne 112) { throw 'inventory' }
+foreach ($line in Get-Content SHA256SUMS) {
+    if ($line -notmatch '^([a-f0-9]{64})  (.+)$') { throw 'format' }
+    if ((Get-FileHash -LiteralPath $Matches[2]).Hash -ne $Matches[1]) { throw 'digest' }
+}
+Get-Content REVISIONS.txt
+Set-Location C:\Lab\B
 $env:PYTHONPATH = "C:\Lab\$label\src"
-$out = "C:\Lab\reports-$label"
-New-Item -ItemType Directory $out
-& $py tools/benchmark_clicker.py "$out/timer.csv" --duration-ms 60000
-& $py tools/summarize_timer.py "$out/timer.csv" | Tee-Object "$out/timer.txt"
-& $py tools/measure_session.py $out --full | Tee-Object "$out/session.txt"
-Remove-Item Env:PYTHONPATH
+try {
+    & $py -B -P -s -c "import sys,struct,importlib.metadata as m; sys.exit(0 if sys.version_info[:3]==(3,12,10) and struct.calcsize('P')==8 and m.version('PySide6')=='6.12.1' else 1)"
+    New-Item -ItemType Directory $out | Out-Null
+    & $py -B -P -s tools/benchmark_clicker.py "$out/timer.csv" --duration-ms 60000
+    & $py -B -P -s tools/summarize_timer.py "$out/timer.csv" | Tee-Object "$out/timer.txt"
+    & $py -B -P -s tools/measure_session.py $out --full | Tee-Object "$out/session.txt"
+    foreach ($name in 'timer.csv','timer.txt','session.csv','session.txt','cancel.csv') {
+        $file = Get-Item (Join-Path $out $name)
+        if (!$file.Length) { throw 'empty' }
+        "$name $((Get-FileHash $file.FullName).Hash)"
+    }
+} finally {
+    Remove-Item Env:PYTHONPATH
+}
 ```
 
 Требовать 18 серий (10/50/500 мс × журнал вкл/выкл × 3 по 60 с). Считать по каждой комбинации p50/p95/max модуля dispatch_us − plan_us, пропуски и разброс повторов. В session.csv проверить idle 300 с и нагрузку 1800 с, CPU одного ядра = 100 × Δcpu_ns / Δelapsed_ns, максимум RSS по отсчётам. В cancel.csv проверить 100 строк с seed 7301, первый интервал 86 400 000 мс без первого действия, остальные 10 мс, сумма late = 0. Разность stopped_ns − request_ns измеряет синхронный stop подмены. Нельзя засчитывать её за аварийную остановку.
+
+### Холодный старт · отдельное разрешение, BLOCKED
 
 Для каждого из 10 парных стартов менять порядок AB/BA, перед каждым EXE загружать S1 с выключенного состояния. Выдержать 60 с после входа. Проверить отсутствие activity.log в каталоге профиля из раздела 4. Отметить Stopwatch до Start-Process с единственным аргументом --smoke-test, опрашивать новый activity.log каждые 10 мс до SMOKE_READY (тайм-аут 30 с), требовать код выхода 0 в следующие 5 с. Записать время до обнаружения маркера и медиану. Отдельно отметить возможное кэширование хостом. [CI PR 10](https://github.com/KontataGood/clickpilot/actions/runs/52021040499/job/160845646226) даёт только ориентир для свежего процесса. tools/probe_rollback.py предназначен исключительно для CI, переменную GITHUB_ACTIONS в VM не задавать.
 
