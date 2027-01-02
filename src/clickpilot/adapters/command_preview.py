@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 
-from .input_guard import Admission, InputGuard
+from .input_guard import Admission, GuardSession, InputGuard
 from .windows_display import Monitor, project
 
 
@@ -77,7 +77,9 @@ class CommandPreview:
                 return record(move) if down else 1
             return record(Edge(controls[name], down))
 
-        self._guard = InputGuard(admit, change)
+        # A shared recorder carries the interlock across target and catalog changes.
+        session = record if isinstance(record, GuardSession) else None
+        self._guard = InputGuard(admit, change, session=session)
 
     @property
     def blocked(self) -> bool:
