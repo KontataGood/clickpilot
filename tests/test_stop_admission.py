@@ -6,10 +6,10 @@ from unittest.mock import patch
 
 from clickpilot.adapters import input_layout
 from clickpilot.adapters.command_preview import Button, CommandPreview, Edge, Modifier, Move
-from clickpilot.adapters.input_guard import Admission, GuardError
+from clickpilot.adapters.input_guard import Admission, CleanupRequired, GuardError
 from clickpilot.adapters.windows_display import Monitor
 from clickpilot.core.actions import ActionKey, ActionSpec
-from clickpilot.core.arbiter import RunArbiter
+from clickpilot.core.arbiter import Busy, RunArbiter
 from clickpilot.core.lifecycle import RunState
 from clickpilot.core.registry import ActionRegistry, Registration
 
@@ -91,3 +91,97 @@ class StopTests(TestCase):
 
     def test_already_entered_sink_can_finish_and_release(self):
         self.exercise("inflight", [MOVE, KEY, UP])
+
+
+class DrainTests(TestCase):
+    def test_stop_with_outstanding_result(self):
+        for result in ("accepted", "refused", "unknown", "release_failed"):
+            with self.subTest(result=result):
+                self.exercise(result)
+
+    def exercise(self, result):
+        # Only the owner touches the arbiter. The other thread can only stop.
+        stages = [(Event(), Event()) for _ in range(2)]
+        trace = []
+        checkpoints = []
+        key = ActionKey("test.drain", 1)
+        grants = frozenset({"trace.local"})
+        options = dict(rounds=2, interval_ms=50, grants=grants, budget=2, now_ns=0)
+        steps = [(key, {})]
+        tick = 50_000_000
+
+        def checkpoint(index):
+            entered, stopped = stages[index]
+            if index == 0:
+                # Before stop, only the shared busy flag can exclude this owner.
+                with self.assertRaises(GuardError):
+                    contender.start(1, steps, **options)
+            entered.set()
+            if not stopped.wait(5):
+                raise TimeoutError("Stop waited for the sink")
+            state = owner.cancel(rid, tick)
+            with self.assertRaises(Busy):
+                owner.reset(rid)
+            with self.assertRaises(Busy):
+                owner.start(2 + index, steps, **options)
+            with self.assertRaises(GuardError):
+                contender.start(2 + index, steps, **options)
+            # Missing checkpoints also catch assertions swallowed by dispatch.
+            checkpoints.append((state.state, recorder.confirmed, contender.status))
+
+        def sink(image):
+            trace.append(image)
+            if image == ENCODE(DOWN):
+                checkpoint(0)
+                trace.append("down-result")
+                if result == "unknown":
+                    raise OSError("No acknowledgement")
+                return int(result != "refused")
+            if image == ENCODE(UP):
+                checkpoint(1)
+                trace.append("cleanup-result")
+            return int(not (result == "release_failed" and image == ENCODE(Edge(Button.RIGHT, False))))
+
+        recorder = input_layout.LayoutRecorder(sink)
+        preview = CommandPreview(snapshot=DESKTOP, current=lambda: DESKTOP, monitor="fake",
+                                 x=50, y=50, button=Button.RIGHT, modifiers=(CTRL,),
+                                 check=lambda _: READY, record=recorder)
+        entry = Registration(ActionSpec(key, (), grants, 1), lambda _: preview.perform)
+        registry = ActionRegistry([entry])
+        owner = RunArbiter("first", registry, ensure_open=recorder.ensure_open)
+        contender = RunArbiter("other", registry, ensure_open=recorder.ensure_open)
+        rid = owner.start(1, steps, **options).run_id
+        owner.approve(rid, 0)
+
+        def stop():
+            for entered, stopped in stages:
+                if not entered.wait(5):
+                    return
+                recorder.stop()
+                stopped.set()
+
+        thread = Thread(target=stop, daemon=True)
+        thread.start()
+        try:
+            end = owner.poll(rid, tick, grants=grants)
+        finally:
+            thread.join(6)
+        self.assertFalse(thread.is_alive())
+        expected = [ENCODE(MOVE), ENCODE(KEY), ENCODE(DOWN), "down-result"]
+        if result in ("accepted", "release_failed"):
+            expected.append(ENCODE(Edge(Button.RIGHT, False)))
+        expected.extend([ENCODE(UP), "cleanup-result"])
+        count = {"accepted": 5, "release_failed": 4, "refused": 3, "unknown": 3}[result]
+        self.assertEqual(checkpoints, [(RunState.STOPPING, 2, None),
+                                       (RunState.STOPPING, count - 1, None)])
+        self.assertEqual(recorder.confirmed, count)
+        self.assertIs(end.state, RunState.CANCELLED if result == "accepted" else RunState.FAILED)
+        self.assertIs(owner.poll(rid, tick * 2, grants=grants), end)
+        self.assertEqual([e for e in owner.events(rid) if e.state.terminal], [end])
+        self.assertIs(owner.reset(rid), end)
+        recovery = result in ("unknown", "release_failed")
+        self.assertEqual(recorder.blocked, recovery)
+        with self.assertRaises(CleanupRequired if recovery else GuardError):
+            owner.start(4, steps, **options)
+        self.assertIsNone(owner.status)
+        self.assertEqual(trace, expected)
