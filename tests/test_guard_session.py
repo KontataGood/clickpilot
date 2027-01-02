@@ -79,3 +79,95 @@ class SessionTests(TestCase):
         with self.assertRaises(CleanupRequired):
             self.target(2).perform()
         self.assertEqual(len(self.calls), 4)
+
+    def owner(self, check=None):
+        from clickpilot.core.actions import ActionKey, ActionSpec
+        from clickpilot.core.arbiter import RunArbiter
+        from clickpilot.core.registry import ActionRegistry, Registration
+
+        key = ActionKey("test.guard", 1)
+        grants = frozenset({"trace.local"})
+        self.steps = [(key, {})]
+        self.options = dict(rounds=1, interval_ms=50, grants=grants, budget=1)
+        spec = ActionSpec(key, (), grants, 1)
+        registry = ActionRegistry([Registration(spec, lambda _: self.target(2).perform)])
+        return RunArbiter("test", registry, ensure_open=check or self.recorder.ensure_open)
+
+    def fail_cleanup(self):
+        self.hook = lambda n: int(n != 4)
+        with self.assertRaises(CleanupRequired):
+            self.target(1).perform()
+
+    def test_broken_session_cannot_publish_even_with_matching_plan(self):
+        from clickpilot.core.arbiter import StaleCommand
+
+        owner = self.owner()
+        plan = owner.preflight(self.steps, **self.options)
+        self.fail_cleanup()
+        with self.assertRaises(CleanupRequired):
+            owner.start(1, self.steps, expected_plan=plan, now_ns=0, **self.options)
+        self.assertIsNone(owner.status)
+        with self.assertRaises(StaleCommand):
+            owner.start(1, self.steps, now_ns=0, **self.options)
+        self.assertEqual(len(self.calls), 5)
+
+    def test_failure_during_consent_withdraws_once(self):
+        from clickpilot.core.lifecycle import RunState
+
+        owner = self.owner()
+        rid = owner.start(1, self.steps, now_ns=0, **self.options).run_id
+        self.fail_cleanup()
+        with self.assertRaises(CleanupRequired):
+            owner.approve(rid, 1)
+        end = owner.cancel(rid, 2)
+        self.assertIs(end.state, RunState.REJECTED)
+        self.assertEqual(end.attempts, 0)
+        self.assertEqual([e for e in owner.events(rid) if e.state.terminal], [end])
+        owner.reset(rid)
+        with self.assertRaises(CleanupRequired):
+            owner.start(2, self.steps, now_ns=3, **self.options)
+        self.assertEqual(len(self.calls), 5)
+
+    def test_reentrant_cancel_wins_and_nested_approval_is_busy(self):
+        from clickpilot.core.arbiter import Busy
+        from clickpilot.core.lifecycle import RunState
+
+        def check():
+            if owner.status is not None:
+                with self.assertRaises(Busy):
+                    owner.approve(rid, 1)
+                owner.cancel(rid, 2)
+                with self.assertRaises(Busy):
+                    owner.reset(rid)
+
+        owner = self.owner(check)
+        rid = owner.start(1, self.steps, now_ns=0, **self.options).run_id
+        end = owner.approve(rid, 1)
+        self.assertIs(end.state, RunState.REJECTED)
+        self.assertIs(owner.reset(rid), end)
+        self.assertFalse(self.calls)
+
+    def test_cancel_while_waiting_does_not_need_open_session(self):
+        owner = self.owner()
+        rid = owner.start(1, self.steps, now_ns=0, **self.options).run_id
+        self.recorder.stop()
+        end = owner.cancel(rid, 1)
+        self.assertIs(owner.reset(rid), end)
+        with self.assertRaises(GuardError):
+            owner.start(2, self.steps, now_ns=2, **self.options)
+        self.assertFalse(self.calls)
+
+    def test_invalid_reply_and_interruption_do_not_leave_pending_consent(self):
+        for failure in (RuntimeError, KeyboardInterrupt):
+            def check():
+                if owner.status is not None:
+                    if failure is KeyboardInterrupt:
+                        raise KeyboardInterrupt
+                    return False
+
+            owner = self.owner(check)
+            rid = owner.start(1, self.steps, now_ns=0, **self.options).run_id
+            with self.assertRaises(failure):
+                owner.approve(rid, 1)
+            self.assertTrue(owner.reset(rid).state.terminal)
+            self.assertFalse(self.calls)

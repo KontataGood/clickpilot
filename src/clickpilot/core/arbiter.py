@@ -1,9 +1,9 @@
 """Single serialized owner. Only cancellation may interrupt a poll."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from .actions import ActionPreview
-from .lifecycle import RunEvent, RunStatistics
+from .lifecycle import RunEvent, RunState, RunStatistics
 from .playback import PlanPreview, ScheduledRun, Step, prepare_plan
 from .registry import ActionRegistry
 
@@ -17,11 +17,15 @@ class StaleCommand(RuntimeError):
 
 
 class RunArbiter:
-    def __init__(self, session: str, registry: ActionRegistry) -> None:
+    def __init__(
+        self, session: str, registry: ActionRegistry, *,
+        ensure_open: Callable[[], object] | None = None,
+    ) -> None:
         if type(session) is not str or not session.strip():
             raise ValueError("Expected session identity")
         self._session = session
         self._registry = registry
+        self._ensure_open = ensure_open
         self._last_start = 0
         self._current: ScheduledRun | None = None
         self._occupied = False
@@ -45,6 +49,11 @@ class RunArbiter:
             grants=grants, budget=budget,
         )
         return plan
+
+    def _check_session(self) -> None:
+        # Trusted synchronous query. Only normal completion with None admits.
+        if self._ensure_open is not None and self._ensure_open() is not None:
+            raise RuntimeError("Invalid session check result")
 
     def start(
         self,
@@ -80,6 +89,7 @@ class RunArbiter:
                 type(expected_plan) is not PlanPreview or candidate.plan != expected_plan
             ):
                 raise ValueError("Plan changed since preflight")
+            self._check_session()
             self._current = candidate
             return candidate.status
         finally:
@@ -102,7 +112,24 @@ class RunArbiter:
         return self._match(run_id).events
 
     def approve(self, run_id: str, now_ns: int) -> RunEvent:
-        return self._match(run_id).approve(now_ns)
+        run = self._match(run_id)
+        if self._ensure_open is None or run.status.state is not RunState.AWAITING_CONSENT:
+            return run.approve(now_ns)
+        if self._occupied:
+            raise Busy
+        self._occupied = True
+        try:
+            try:
+                self._check_session()
+            except BaseException:
+                run.cancel(now_ns if type(now_ns) is int else run.status.at_ns)
+                raise
+            # A synchronous callback may already have withdrawn the request.
+            if run.status.state.terminal:
+                return run.status
+            return run.approve(now_ns)
+        finally:
+            self._occupied = False
 
     def reject(self, run_id: str, now_ns: int, *, expired: bool = False) -> RunEvent:
         return self._match(run_id).reject(now_ns, expired=expired)

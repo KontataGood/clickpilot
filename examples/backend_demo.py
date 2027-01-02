@@ -60,7 +60,7 @@ def demonstrate(case: str, expected: RunState, wanted: str) -> None:
         record=recorder,
     )
     entry = Registration(SPEC, lambda _: preview.perform)
-    owner = RunArbiter("demo", ActionRegistry([entry]))
+    owner = RunArbiter("demo", ActionRegistry([entry]), ensure_open=recorder.ensure_open)
     options = dict(rounds=2, interval_ms=50, grants=GRANTS, budget=2)
     steps = [(KEY, {})]
     plan = owner.preflight(steps, **options)
@@ -72,10 +72,11 @@ def demonstrate(case: str, expected: RunState, wanted: str) -> None:
     require(end.state is expected and [e for e in owner.events(rid) if e.state.terminal] == [end])
     require(preview.blocked == (case == "cleanup error"))
     if preview.blocked:
+        owner.reset(rid)
         try:
-            preview.perform()
+            owner.start(2, steps, now_ns=4 * TICK, expected_plan=plan, **options)
         except CleanupRequired:
-            pass
+            require(owner.status is None)
         else:
             raise RuntimeError("Unsafe restart")
     require(" ".join(log) == wanted and recorder.confirmed == len(log) - wanted.count("!"))
@@ -83,6 +84,8 @@ def demonstrate(case: str, expected: RunState, wanted: str) -> None:
     print(f"{case:13} | {end.state.value:9} | confirmed={recorder.confirmed}/{len(log)} "
           f"| held={len(held)} | recovery={preview.blocked}")
     print("  " + (wanted or "No emergency registration: no records"))
+    if preview.blocked:
+        print("  Recovery required: new plan blocked before consent")
 
 
 if __name__ == "__main__":
