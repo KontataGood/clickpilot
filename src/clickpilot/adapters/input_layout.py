@@ -38,7 +38,13 @@ class LayoutRecorder(GuardSession):
         return self._confirmed
 
     def __call__(self, command: Command) -> int:
-        count = self._sink(encode_x64(command))
+        image = encode_x64(command)
+        release = type(command) is Edge and not command.down
+        # The last locked read admits one record. A later stop cannot revoke
+        # that reservation. Never hold the lock across the injected callback.
+        if not release and self._stopped:
+            return 0
+        count = self._sink(image)
         if type(count) is int and count == 1:
             self._confirmed += 1
         return count
